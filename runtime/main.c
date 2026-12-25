@@ -1,4 +1,7 @@
 /* SDL2 front end, I/O dispatch, scheduling and test hooks. */
+#ifdef COUNTERS
+#include <process.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 #define SDL_MAIN_HANDLED
@@ -194,8 +197,15 @@ void io_write(uint16_t a, uint8_t v) {
 
 /* ---- scheduling ---- */
 static void frame_boundary(uint16_t pc) {
-    /* the C stack cannot be saved: wait until recompiled code runs on its own */
-    if (c_depth || suspended) return;
+    /* The C stack cannot be saved: wait until recompiled code runs on its own. */
+    if (suspended) return;
+    if (load_req) {
+        load_req = 0;
+        uint8_t *b = state_load_file(quick_save_path);
+        if (b) state_restore(b);   /* does not return (buffer is leaked once per load) */
+        fprintf(stderr, "no save state in %s\n", quick_save_path);
+    }
+    if (c_depth) return;
     if (opt_save_file && frame_no >= opt_save_at) {
         if (!state_save_file(opt_save_file, pc)) fatal("cannot write %s", opt_save_file);
         if (verbose) fprintf(stderr, "saved state at frame %ld\n", frame_no);
@@ -205,12 +215,6 @@ static void frame_boundary(uint16_t pc) {
         save_req = 0;
         fprintf(stderr, state_save_file(quick_save_path, pc) ? "state saved to %s\n" : "cannot save %s\n",
                 quick_save_path);
-    }
-    if (load_req) {
-        load_req = 0;
-        uint8_t *b = state_load_file(quick_save_path);
-        if (b) state_restore(b);   /* does not return (buffer is leaked once per load) */
-        fprintf(stderr, "no save state in %s\n", quick_save_path);
     }
 }
 
@@ -591,6 +595,7 @@ static void usage(void) {
             "  --scramble          with --verify: also destroy declared scratch variables\n"
             "  --fuzz FRAME N SEED with --verify: at that frame, compare in N made-up situations (fuzz.c)\n"
             "  --fuzz-events FRAME SECONDS SEED  the same with random conversations and menus\n"
+            "  --fuzz-battles FRAME SECONDS SEED  the same with parts of random battles\n"
             "  --fuzz-only ADDR    only that function (hexadecimal)\n"
             "  --fuzz-set LIST     these changes (as a mismatch shows them) instead of random ones\n"
             "  --headless          no window/audio, run as fast as possible\n"
@@ -627,6 +632,11 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
+#ifdef COUNTERS                 /* tools/tested.py: runs at the same time would overwrite each other's counters */
+    char counters[600];
+    snprintf(counters, sizeof counters, "GCOV_PREFIX=" COUNTERS "/%d", _getpid());
+    _putenv(counters);
+#endif
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define NEED(n) if (i + (n) >= argc) usage();
@@ -642,8 +652,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--scramble")) scramble_scratch = 1;
         else if (!strcmp(a, "--fuzz-set")) { NEED(1); fuzz_set = argv[++i]; }
         else if (!strcmp(a, "--fuzz-only")) { NEED(1); fuzz_only = strtol(argv[++i], 0, 16); }
-        else if (!strcmp(a, "--fuzz")) { NEED(3); fuzz_frame = atol(argv[++i]); fuzz_rounds = atoi(argv[++i]); fuzz_seed = atoi(argv[++i]); }
-        else if (!strcmp(a, "--fuzz-events")) { NEED(3); fuzz_story = 1; timed_budget = 1L << 30; fuzz_frame = atol(argv[++i]); fuzz_rounds = atoi(argv[++i]); fuzz_seed = atoi(argv[++i]); }
+        else if (!strcmp(a, "--fuzz")) { NEED(3); fuzz_frame = atol(argv[++i]); fuzz_rounds = atoi(argv[++i]); fuzz_seed = strtoul(argv[++i], 0, 10); }
+        else if (!strcmp(a, "--fuzz-events") || !strcmp(a, "--fuzz-battles")) { NEED(3); fuzz_story = a[7] == 'b' ? 2 : 1; timed_budget = 1L << 30; fuzz_frame = atol(argv[++i]); fuzz_rounds = atoi(argv[++i]); if (!fuzz_rounds) fuzz_rounds = -1; fuzz_seed = strtoul(argv[++i], 0, 10); }
         else if (!strcmp(a, "--smooth")) opt_smooth = 1;
         else if (!strcmp(a, "--exact")) opt_smooth = 0;
         else if (!strcmp(a, "--aspect")) { NEED(1); opt_aspect = argv[++i]; }
@@ -740,7 +750,7 @@ int main(int argc, char **argv) {
     ssp = 0;
     next_fn = NULL;
     next_pending = 0;
-    dispatch(start);
+    if (!run_rest(start)) dispatch(start);
     run_trampoline();
     fatal("top-level code returned (ssp=%d)", ssp);
     return 1;

@@ -78,7 +78,7 @@ So the game is complete and playable at every point, and more of it becomes read
 | Frame loop, sprites, saves | done |
 | Map, camera, characters, party | done |
 | Conversations, menus, shops, items | done |
-| Battles | not yet |
+| Battles | done |
 | Title, naming, ending, sound | not yet |
 | Map, text and music as editable files | not yet |
 
@@ -90,7 +90,8 @@ Every C function carries the address of the original it replaces, and the origin
 
 - `maternal.exe --original` plays with the recompiled original code only.
 - `--verify` runs both versions of each function from the same state and compares memory, video, sound and results.
-- `--fuzz` and `--fuzz-events` do the same in random situations, up to whole conversations with random buttons.
+- `--fuzz`, `--fuzz-events` and `--fuzz-battles` do the same in random situations, up to whole conversations and
+  battles with random buttons.
 - `--interp` runs a plain 6502 interpreter as the reference for everything else.
 
 ```sh
@@ -100,7 +101,7 @@ python tools/regress.py --play      # the pictures, as the game is played
 python tools/asm.py                 # does the disassembly still build the same ROM?
 ```
 
-`tools/checks/` has the longer checks: random conversations, every door of the map, widescreen, quick saves. They
+`tools/checks/` has the longer checks: random conversations, random battles, every door of the map, widescreen, quick saves. They
 need Bash and Python with PyYAML and Pillow, and are run from this folder.
 
 ## Legal

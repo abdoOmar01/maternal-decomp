@@ -10,3 +10,4 @@ t() { n=$1; r=$2; at=$3; end=$4; srm=$5
   cmp -s $O/sv_$n.a2 $O/sv_$n.b2 && echo "$n: asked at $at, saved before frame $f, $(wc -l < $O/sv_$n.b2) frames identical" || { echo "$n: DIFFERENT from $(diff $O/sv_$n.a2 $O/sv_$n.b2 | sed -n 2p)"; tail -1 $O/sv_$n.e1 $O/sv_$n.e2; }; }
 t walk1 random_2 9000 12000 & t walk2 random_2 9007 12000 & t walk3 random_4 12003 14000 & t story story 6000 10000 &
 t tele teleport 1290 2900 $O/tele.srm & wait
+python tools/checks/battlesave.py

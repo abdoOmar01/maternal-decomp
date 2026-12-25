@@ -62,6 +62,12 @@ int verify_report(void);                /* number of mismatches */
 void call_6502(uint16_t addr);
 void jump_6502(uint16_t addr);           /* go on there when the C function has returned */
 void restart_6502(uint16_t addr) __attribute__((noreturn));    /* forget what is running and go on there */
+/* From here on a quick save is possible although C functions are running: the
+ * rest of the outermost one is then done by the function for this number. 0 = no more. */
+enum { REST_OF_BATTLE = 0xFFF1 };        /* (addresses in the unused end of the ROM) */
+void rest_of_battle(void);
+void save_point(uint16_t rest);
+int run_rest(uint16_t addr);             /* -> addr is such a number */
 void wait_for_interrupt(void);          /* let time pass until something may have changed */
 
 #endif

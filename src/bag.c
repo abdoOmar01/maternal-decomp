@@ -43,7 +43,7 @@ void name_hero(void) {
 }
 
 /* The article is a text of its own at $0598, called by the messages. */
-static void set_article(void) {
+void set_article(void) {
     ram[0x598] = 0x21;                  /* "call the text at" */
     ram[0x599] = rd(ARTICLES + this_item);
     ram[0x59A] = ARTICLES >> 8;

@@ -59,7 +59,7 @@ ENTRY(f_25_A4A7, .scratch = {EVENT_AND_MAP_TEMPS}) { use_ring(); }
 /* ---- enemies ---- */
 #define EASY_RING 0x37                  /* enemies stay away more often */
 
-static int ring_worn(void) {
+int easy_ring_worn(void) {
     for (int id = 1; id <= 3; id++)
         if (character(id)->equipment[2] == EASY_RING) return 1;
     return 0;
@@ -67,7 +67,7 @@ static int ring_worn(void) {
 
 /* `r`: random */
 static int is_calm(int steepness, u8 r) {
-    u8 chance = rd((ring_worn() ? CHANCES_WITH_RING : CHANCES) + steepness);
+    u8 chance = rd((easy_ring_worn() ? CHANCES_WITH_RING : CHANCES) + steepness);
     return r >= chance;
 }
 
@@ -146,12 +146,14 @@ void wipe_picture(void) {
     if (vram_queue[1]) flush_tiles();
 }
 
-ENTRY(f_20_9641, .scratch = {0x60, 0x61, 0x62, 0x78, 0x79}) { wipe_picture(); }
-ENTRY(f_20_9630, .scratch = {0x60, 0x61, 0x62, 0x78, 0x79}) {
+void start_battle_wipe(void) {
     if (encounter == FINAL_BATTLE) return;
     flash_to(0x30);
     restore_and_show_palette();
     stop_motion();
     wipe_picture();
 }
+
+ENTRY(f_20_9641, .scratch = {0x60, 0x61, 0x62, 0x78, 0x79}) { wipe_picture(); }
+ENTRY(f_20_9630, .scratch = {0x60, 0x61, 0x62, 0x78, 0x79}) { start_battle_wipe(); }
 ALSO(f_20_9643, f_20_9684, f_20_9685, f_20_96B8, f_20_9F73)

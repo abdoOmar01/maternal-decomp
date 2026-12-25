@@ -179,7 +179,8 @@ uint8_t fuzz_pad(int frame) {
     static const uint8_t ideas[16] = {1, 1, 1, 1, 1, 1, 1, 2, 8, 0x10, 0x20, 0x20, 0x40, 0x80, 0x80, 0};    /* A B - Start Up Down Left Right */
     uint32_t h = (pad_seed + frame / 6) * 2654435761u;
     if (in_menu) {
-        static const uint8_t arrows[4] = {0x80, 0x40, 0x20, 0x10};
+        static const uint8_t any[4] = {0x80, 0x40, 0x20, 0x10}, down[4] = {0x80, 0x20, 0x20, 0x20};
+        const uint8_t *arrows = fuzz_story == 2 && pad_seed & 4096 ? down : any;
         uint32_t g = (pad_seed + frame / 24) * 2246822519u;
         int part = frame / 6 % 4, first = frame < 24 + (int)(pad_seed / 64 % 8) * 6;       /* 4 tries: arrows, and at the end mostly A */
         if (frame % 6 >= 3) return 0;
@@ -405,6 +406,218 @@ static void run_event(void) {
     lookup_fn(events[i].bank, events[i].addr)();
 }
 
+/* ---- battles ----
+ * Any party against any enemies, and one function of the battle: a single action,
+ * a menu, or a whole battle. The seed alone brings an event back. */
+#define FIGHTER(n) (0x600 + (n) * 32)
+#define WISDOM 13
+#define MOST_ACTIONS 0x89
+#define ENEMY_KINDS 0x7C
+#define BATTLE_KINDS 0xA4
+
+static void put16(uint16_t a, int v) { ram[a] = v; ram[a + 1] = v >> 8; }
+static int sometimes(int n, int v) { return below(n) ? 0 : v; }
+
+static void prepare_people(void) {
+    change_people();
+    int first = 0x7400 + wram[0x1408] * 64;
+    wram[first - 0x6000 + 1] &= ~0xF0;                      /* somebody can act */
+    for (int id = 1; id < 8; id++) {
+        uint8_t *c = &wram[0x1400 + id * 64];
+        for (int i = 0; i < 8; i++) {
+            if (!below(3)) {                                /* something of use in battles */
+                int item;
+                do item = 1 + below(0x71); while (!prg_rom[0x1800 + item * 8 + 5]);
+                c[0x20 + i] = item;
+            }
+            if (id < 6) c[0x30 + i] = below(3) ? below(256) : 0xFF;     /* PSI */
+        }
+        if (!below(6)) c[0x20 + below(8)] = 0x68;           /* the badge */
+        c[0x16] = below(200);
+        c[0x17] = 0;
+        c[0x2A] = below(4) ? c[0x2A] : 0x37;
+        if (id < 6) for (int i = 0; i < 5; i++) if (!below(4)) c[0x0B + i] = 1 + below(255);
+    }
+    wram[0x1418] = 0;                                       /* messages do not wait */
+    wram[0x161C] = below(2) * 0x80;                         /* $761C: they can sing */
+    wram[0x141F] = 1 + below(3);
+}
+
+static void prepare_fighters(void) {
+    memset(ram + 0x600, 0, 0x100);
+    memset(ram + 0x580, 0, 0x20);
+    int n = 0;
+    for (int i = 0; i < 4; i++) {
+        int id = wram[0x1408 + i];
+        if (!id) continue;
+        uint8_t *f = &ram[FIGHTER(n)], *c = &wram[0x1400 + id * 64];
+        memcpy(f + 1, c + 1, 15);
+        memcpy(f + 3, c + 0x14, 4);
+        f[0] = 0xFF;
+        f[0x11] = id;
+        put16(FIGHTER(n) + 0x18, 0x7400 + id * 64);
+        n++;
+    }
+    int count = 1 + below(4);
+    for (int i = 0; i < 4; i++) {
+        uint8_t *f = &ram[FIGHTER(4 + i)];
+        int kind = below(ENEMY_KINDS);
+        ram[0x40 + i] = 0x7C;
+        if (i >= count) continue;
+        memcpy(f + 1, &ROM(22, kind * 32 + 1), 23);
+        for (int k = 4; k < 12; k += 2) f[k] &= 3;
+        f[0] = 1 + below(200);
+        f[0x1A] = i | below(5) << 2;
+        put16(FIGHTER(4 + i) + 0x18, 0x8000 + kind * 32);
+        ram[0x40 + i] = ROM(22, kind * 32 + 31);
+        if (i && !below(4)) { f[0] = 0; f[0x1E] = 1; }      /* can be called */
+        else if (i && !below(8)) { f[0] = 0; f[1] = 0x80; }
+    }
+    for (int i = 0; i < 8; i++) {
+        uint8_t *f = &ram[FIGHTER(i)];
+        if (!f[0]) continue;
+        if (i >= 4) f[1] = sometimes(3, 1 << below(7));
+        else if (i) f[1] ^= sometimes(5, 1 << below(8));
+        f[0x1E] |= sometimes(3, 2 << below(7)) | sometimes(5, 2 << below(7));
+        if (i >= 4) f[0x1E] &= ~(below(20) ? 2 : 0);
+        if (below(2)) { f[3] = 1 + below(below(6) ? 120 : 3); f[4] = 0; }
+        if (!below(4)) { f[5] = below(30); f[6] = 0; }
+        if (!below(6)) f[2] = below(256);
+        if (!f[WISDOM]) f[WISDOM] = 1;                      /* else the original stops for ever */
+        f[0x10] = i < 4 ? below(8) : f[0x10];
+        f[0x1C] = 0x20 * below(8);
+        f[0x1D] = below(6) ? below(MOST_ACTIONS) : 0xFF;
+    }
+}
+
+static void prepare_battle(void) {
+    prepare_people();
+    prepare_fighters();
+    ram[0x26] = below(256);
+    ram[0x27] = below(256);
+    int who;
+    do who = below(8); while (!ram[FIGHTER(who)] || ram[FIGHTER(who) + 1] & 0x80);
+    ram[0x53] = who * 32;
+    do who = below(8); while (!ram[FIGHTER(who)] && below(4));
+    ram[0x54] = who * 32;
+    ram[0x56] = below(2) ? 0 : below(7);
+    ram[0x55] = ram[0x56] == 6 ? 0x9E + below(11) : 0x96 + below(8);
+    ram[0x23] = sometimes(10, 0x74);
+    ram[0x21] = sometimes(4, 1 + below(40));
+    ram[0x47] = sometimes(12, 1 + below(2));
+    ram[0x48] = sometimes(3, 1 + below(0x71));
+    ram[0x49] = below(256);
+    ram[0x4A] = below(3) ? 0 : below(256);
+    ram[0x4B] = 0;
+    put16(0x4C, below(3000));
+    put16(0x4E, below(4) ? below(100) : below(1000));
+    ram[0x52] = below(4);
+    memset(ram + 0x440, 0, 0xC0);                           /* earlier lines of the message box */
+    ram[0x57] = sometimes(3, 1 << below(8));
+    ram[0x58] = below(8);
+    ram[0x59] = 0;
+    ram[0x5A] = below(2);
+    ram[0x5B] = below(4) ? 0 : 1 + below(2);
+    ram[0x05] = ram[0x06] = 0;
+    ram[0x07EF] = 0x80;
+    ram[0x37] = 1 + below(3);
+    ram[0x44] = ram[0x45] = ram[0x46] = 0;
+    static const uint8_t jmp[3] = {0x4C, 0x6A, 0xF7};
+    memcpy(ram + 0xD7, jmp, 3);
+}
+
+static void map(int slot, int bank) {
+    int old = mmc3_select;
+    bank_shadow[slot] = bank;
+    wr(0x8000, slot | mmc3_mode);
+    wr(0x8001, bank);
+    mmc3_select = old;
+    wr(0x8000, old | mmc3_mode);
+}
+
+/* `often`: of 100 */
+static const struct { uint8_t bank; uint16_t addr; uint8_t often, a_below, menu; } battle_parts[] = {
+    {23, 0xAD7B, 46, MOST_ACTIONS, 0}, {23, 0xAC6A, 3, 1, 0}, {23, 0xACD6, 6, 1, 0}, {23, 0xA50A, 6, 1, 1}, {23, 0xA7DA, 7, 1, 1}, {23, 0xA573, 6, 1, 0}, {23, 0xB3DD, 3, 1, 0},
+    {23, 0xB75A, 3, 1, 0}, {23, 0xACA5, 1, 1, 0}, {23, 0xA28A, 3, 1, 0}, {23, 0xA3F8, 3, 0xAC, 0}, {30, 0xF4CE, 2, 0x15, 0},
+    {30, 0xFEF8, 5, 1, 0}, {30, 0xF202, 6, 1, 1},
+};
+
+static void run_battle(void) {
+    uint32_t seed = fuzz_seed;
+    int part = 0, n = below(100);
+    while (n >= battle_parts[part].often) n -= battle_parts[part++].often;
+    uint16_t addr = battle_parts[part].addr;
+    prepare_battle();
+    rA = below(battle_parts[part].a_below);
+    rX = ram[0x53];
+    rY = addr == 0xB3DD ? ram[0x54] : below(256);
+    if (addr == 0xA28A) {                       /* the upper bits of its numbers matter */
+        int who = 4 + below(4), kind = below(ENEMY_KINDS);
+        memcpy(&ram[FIGHTER(who) + 1], &ROM(22, kind * 32 + 1), 23);
+        rX = ram[0x53] = who * 32;
+        ram[0x5B] = who - 4;
+        ram[0x5A] = below(20);
+    }
+    if (addr == 0xF202) {
+        ram[0xD7] = 0;
+        ram[0x47] = 0;
+        ram[0x48] = 1 + below(BATTLE_KINDS);
+        if (!below(3)) while (ROM(22, 0x0F98 + ram[0x48] * 10 + 8) < 0x20) ram[0x48] = 1 + below(BATTLE_KINDS);   /* a special one */
+    }
+    if (addr == 0xAD7B && !below(8)) {          /* what else hardly ever comes up */
+        static const uint8_t rare[] = {0x1C, 0x1C, 0x1C, 0x1C, 0x6F, 0x6F, 0x65, 0x48, 0x88, 0x01};
+        rA = rare[below(sizeof rare)];
+        ram[0x56] = rA == 0x1C ? 5 + !!below(3) : below(7);
+        ram[0x55] = ram[0x56] == 6 ? 0x9E + below(11) : 0x96 + below(8);
+        if (rA == 0x01) {                       /* the guest falls */
+            ram[FIGHTER(3)] = 0xFF;
+            ram[FIGHTER(3) + 1] = 0;
+            ram[FIGHTER(3) + 3] = 1;
+            ram[FIGHTER(3) + 4] = 0;
+            ram[FIGHTER(3) + 0x11] = 6;
+            put16(FIGHTER(3) + 0x18, 0x7580);
+            ram[0x53] = 0x80;
+            ram[FIGHTER(4)] = 1;
+            ram[FIGHTER(4) + 1] = 0;
+            ram[FIGHTER(4) + 0x1C] = 0x60;
+            ram[0x56] = 3;
+        }
+    }
+    for (int i = 0; i < 8 && addr == 0xAC6A; i++)           /* nobody has acted yet */
+        if (ram[FIGHTER(i) + 0x1D] == 0xFF) ram[FIGHTER(i) + 0x1D] = 0;
+    if (addr == 0xB75A && below(3)) {           /* one side has lost */
+        int side = below(2) * 4;
+        for (int i = side; i < side + 4; i++) side ? (ram[FIGHTER(i)] = 0) : (ram[FIGHTER(i) + 1] = 0x80);
+        ram[0x56] = below(7);
+        ram[0x47] = 0;
+    }
+    for (int i = 0; i < 4 && addr == 0xB75A && ram[0x56] == 6; i++)     /* the original heals them by a leftover value */
+        if (ram[FIGHTER(i)]) memcpy(&ram[FIGHTER(i) + 3], &wram[0x1400 + ram[FIGHTER(i) + 0x11] * 64 + 3], 2), ram[FIGHTER(i) + 4] &= 3;
+    for (int i = 0; i < 4 && (addr == 0xAD7B || addr == 0xACD6 || addr == 0xAC6A); i++) {         /* pictures of the enemies' extra parts */
+        int with = 0x97C8 + (1 + below(8)) * 3;
+        ram[FIGHTER(4 + i) + 0x1C] = rA == 0x5E || ram[FIGHTER(4 + i) + 0x1D] == 0x5E ? ROM(22, with) : ram[FIGHTER(4 + i) + 0x1C];
+        ram[0x306 + 8 * i] = ROM(22, with + 1);
+        ram[0x307 + 8 * i] = ROM(22, with + 2);
+    }
+    if (addr == 0xA3F8 && rA >= 0x82) for (int a = 0x58; a < 0x5E; a++) ram[a] |= 1;      /* never says "0 more" */
+    if (addr == 0xA3F8) ram[0xD7] = 0;          /* (button B would change numbers of the text) */
+    map(6, 22);
+    map(7, 23);
+    if (addr == 0xA7DA) {
+        ram[0x53] = 0;
+        ram[FIGHTER(0) + 1] = 0;
+    }
+    in_menu = battle_parts[part].menu;
+    pad_seed = below(1 << 24);
+    snprintf(fuzz_note, sizeof fuzz_note, " %04X A=%02X seed %u", addr, rA, seed);
+    if (fuzz_rounds < 0) fprintf(stderr, "battle%s\n", fuzz_note);
+    push16(0xFFF0 - 1);
+    shadow[ssp].ret = 0xFFF0;
+    shadow[ssp].s = rS + 2;
+    ssp++;
+    lookup_fn(battle_parts[part].bank, addr)();
+}
+
 /* as many as possible in this number of seconds */
 void fuzz_events(void) {
     uint8_t *before = malloc(trial_state(NULL, 1));
@@ -414,7 +627,8 @@ void fuzz_events(void) {
     long n = 0;
     fuzzing = 2;
     do {
-        run_event();
+        if (fuzz_story == 2) run_battle();
+        else run_event();
         trial_state(before, 0);
         ssp = level;
         n++;

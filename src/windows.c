@@ -129,7 +129,7 @@ void open_window(u16 text) {
     draw_window();
 }
 
-#define WINDOW_TEMPS 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7F, 0xAA, 0xAB, 0xAC, 0xAD, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7
+#define WINDOW_TEMPS 0x60, 0x61, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7F, 0xAA, 0xAB, 0xAC, 0xAD, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7
 ENTRY(f_30_C26C, .scratch = {WINDOW_TEMPS}) {
     set_text(COMMAND_WINDOW);
     prepare_windows();
@@ -202,7 +202,6 @@ static u8 *copy_field(u8 *to, int field, u16 character_address) {
 static u8 *member_text(u8 *to, u8 id) {
     u16 address = 0x7400 + id * 64;
     u8 status = character(id)->status;
-    temp = address;                             /* battles add to what is left here */
     for (int field = 0; field < 4; field++) to = copy_field(to, field, address);    /* name, HP, PP, level */
     if (status) {
         int bit = 7;
@@ -244,7 +243,7 @@ void update_status(void) {
     lock_save_ram();
 }
 
-ENTRY(f_30_C542) { update_status(); }
+ENTRY(f_30_C542, .scratch = {0x60, 0x61}) { update_status(); }
 
 ENTRY(f_30_C665, .keeps = A | X | Y | CARRY) {
     temp = 0x7400 + rA * 64;
@@ -267,7 +266,7 @@ static void refresh_status(u8 bank) {
     restore_queue(32);
 }
 
-static void update_open_status(void) {
+void update_open_status(void) {
     backup_queue();
     update_status();
     refresh_status(bank_shadow[PRG_8000]);
@@ -278,7 +277,7 @@ ENTRY(f_30_C444, .scratch = {WINDOW_TEMPS}) { refresh_status(rA); }
 
 /* ---- after and during battles ----
  * The first four fighters at $0600, 32 bytes each, are the party. */
-static void save_fighters(u8 status_kept) {
+void save_fighters(u8 status_kept) {
     unlock_save_ram();
     for (int i = 0; i < 4; i++) {
         const u8 *fighter = &ram[0x600 + i * 32];

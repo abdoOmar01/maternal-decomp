@@ -92,7 +92,7 @@ static int decode(u8 code, int marks, u8 *tile) {
     return TEXT_TILE;
 }
 
-/* (The variables below are only temporary, but battles still see them.) */
+/* (The variables below are only temporary, but the naming screen still sees them.) */
 static void print_memory(u16 from, u8 bytes, u8 width, int marks) {
     ram[0x66] = bytes;
     ptr_a = from;
@@ -271,22 +271,19 @@ u8 type_line(void) {
     }
     *queue_at(to) = VRAM_END;
     next_line();
-    rX = end;                                   /* battles still save these */
-    rY = to;
+    rY = to;                                    /* (only for who_was_hit() in battle_actions.c) */
     return text_end;
 }
 
-ENTRY(f_30_C707, .keeps = A | X | Y, .scratch = {PRINT_TEMPS, 0x7E}) { rA = type_line(); }
+ENTRY(f_30_C707, .keeps = A, .scratch = {PRINT_TEMPS, 0x7E}) { rA = type_line(); }
 
 /* make room for the next line in the queue */
 void remember_line(void) {
     for (int i = 0x100 - LAST_LINE; i; i--) vram_queue[LAST_LINE - 1 + i] = vram_queue[NEW_LINE - 1 + i];
 }
 
-ENTRY(f_30_C7AF, .keeps = A | X | Y) {
-    if (rA != TEXT_NEXT_LINE) return;
-    remember_line();
-    rX = 0;
+ENTRY(f_30_C7AF, .keeps = A | Y) {
+    if (rA == TEXT_NEXT_LINE) remember_line();
 }
 
 static void move_up(u8 command) {
@@ -318,10 +315,7 @@ void scroll_text(u8 lines) {
     scroll_one_row(oldest, 1);
 }
 
-ENTRY(f_30_C7C1, .keeps = X, .scratch = {0x7B, 0x7F}) {
-    scroll_text(rX);
-    rX = NEW_LINE;
-}
+ENTRY(f_30_C7C1, .scratch = {0x7B, 0x7F}) { scroll_text(rX); }
 
 /* ---- a single tile ---- */
 void put_tile(u8 tile) {
@@ -367,10 +361,7 @@ void fetch_message(void) {
     wait_vram_queue();
 }
 
-ENTRY(f_30_CAA2, .keeps = X) {
-    if (message_page < 0x7F) rX = PRG_8000;
-    fetch_message();
-}
+ENTRY(f_30_CAA2) { fetch_message(); }
 
 ALSO(f_30_C6B6, f_30_C6E8, f_30_C6EB, f_30_C6EE, f_30_C6F0, f_30_C6F9, f_30_C7D4, f_30_C80E, f_30_C83D, f_30_C84F,
      f_30_C851, f_30_C86D, f_30_C881, f_30_C883, f_30_C8A1, f_30_C8C2, f_30_C8C4, f_30_C8D4, f_30_C8E2, f_30_C909,

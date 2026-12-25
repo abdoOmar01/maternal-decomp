@@ -65,7 +65,7 @@ int verify_report(void) {
 #define PPU_MEMORY (0x800 + 32 + 256)   /* what comes first in ppu_regs_state: tiles, palette, sprites */
 #define MAPPER_BANKS 9                  /* ...in mapper_state */
 #define MAX_APU_LOG 4096
-#define MAX_FRAMES 2400                 /* longest timed run */
+#define MAX_FRAMES 6000                 /* longest timed run */
 typedef struct {
     uint8_t ram[sizeof ram], wram[sizeof wram];
     uint8_t reg[8];                     /* A X Y C Z N V S */
@@ -160,7 +160,8 @@ static int compare(const entry_t *e, const result_t *o, const result_t *c) {
     static const char *const names[8] = {"A", "X", "Y", "carry", "zero", "negative", "overflow", "S"};
     int bad = 0;
     char where[4096] = "";
-#define DIFFER(...) do { if (bad++ < (fuzz_set ? 100 : 8)) snprintf(where + strlen(where), sizeof where - strlen(where), __VA_ARGS__); } while (0)
+#define DIFFER(...) do { if (bad++ < (fuzz_set || fuzz_rounds < 0 ? 200 : 8)) snprintf(where + strlen(where), sizeof where - strlen(where), __VA_ARGS__); } while (0)
+#define TELL(...) do { bad++; if (strlen(where) < sizeof where - 100) snprintf(where + strlen(where), sizeof where - strlen(where), __VA_ARGS__); } while (0)
     for (int i = 0; i < 8; i++)
         if ((i == 7 || (e->keeps >> i & 1)) && o->reg[i] != c->reg[i])
             DIFFER(" %s=%02X/%02X", names[i], o->reg[i], c->reg[i]);
@@ -179,7 +180,7 @@ static int compare(const entry_t *e, const result_t *o, const result_t *c) {
             o->mapper[i] != c->mapper[i]) DIFFER(" mapper[%d]=%02X/%02X", (int)i, o->mapper[i], c->mapper[i]);
     if (o->napu != c->napu || memcmp(o->apu, c->apu, o->napu * 4)) DIFFER(" sound writes %d/%d", o->napu, c->napu);
     if (timed) {
-        if (o->frames != c->frames) DIFFER(" %d/%d frames", o->frames, c->frames);
+        if (o->frames != c->frames) TELL(" %d/%d frames", o->frames, c->frames);
         int pictures = 0, sounds = 0, first = 0;
         for (int i = 0; i < o->frames && i < c->frames; i++) {
             pictures += o->picture[i] != c->picture[i];
@@ -191,7 +192,7 @@ static int compare(const entry_t *e, const result_t *o, const result_t *c) {
          * regress.py --play compares the picture as it is shown. */
         if (pictures && pictures <= 2 && !sounds && !bad)
             fprintf(stderr, "NOTE %s frame %ld: picture +%d of %d\n", e->name, frame_no, first, o->frames);
-        else if (first) DIFFER(" %d pictures, %d sounds, from +%d of %d", pictures, sounds, first, o->frames);
+        else if (first) TELL(" %d pictures, %d sounds, from +%d of %d", pictures, sounds, first, o->frames);
     }
     if (bad)
         fprintf(stderr, "MISMATCH %s frame %ld: %d values, original/C:%s%s%s\n", e->name, frame_no, bad, where,
@@ -351,6 +352,20 @@ void call_6502(uint16_t addr) {
     dispatch(addr);
     run_trampoline();
     if (ssp != level) fatal("6502 function %04X did not return to C", addr);
+}
+
+void save_point(uint16_t rest) {
+    if (c_depth != 1 || trial) return;
+    resumable = rest != 0;
+    if (rest) resume_addr = rest;
+}
+
+static const entry_t rest_entry = {.name = "rest of a battle", .body = rest_of_battle};
+
+int run_rest(uint16_t addr) {
+    if (addr != REST_OF_BATTLE) return 0;
+    run_c(&rest_entry, addr);
+    return 1;
 }
 
 void wait_for_interrupt(void) {
