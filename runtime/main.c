@@ -274,14 +274,14 @@ static void find_data_dir(void) {
     }
     snprintf(quick_save_path, sizeof quick_save_path, "%smaternal.state", data_dir);
 }
-static uint8_t sram_saved[sizeof wram];   /* what the file holds */
+static uint8_t sram_saved[sizeof wram];   /* what the file holds, or gets now */
 
 static int sram_write(const char *path) {
     char tmp[1060];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
     if (!f) return 0;
-    int ok = fwrite(wram, 1, sizeof wram, f) == sizeof wram;
+    int ok = fwrite(sram_saved, 1, sizeof sram_saved, f) == sizeof sram_saved;
     ok = fclose(f) == 0 && ok;
     if (!ok) { remove(tmp); return 0; }
 #ifdef _WIN32
@@ -291,12 +291,38 @@ static int sram_write(const char *path) {
 #endif
 }
 
-/* Only $7400-$7FFF holds save data; the rest is scratch that changes all the time. */
-static void sram_flush(void) {
-    static int warned;
-    if (!sram_path[0] || !memcmp(sram_saved + 0x1400, wram + 0x1400, 0xC00)) return;
-    if (sram_write(sram_path)) memcpy(sram_saved, wram, sizeof wram);
-    else if (!warned) { warned = 1; fprintf(stderr, "cannot write battery save %s\n", sram_path); }
+/* The disk can take longer than a frame, so a thread writes while the game goes on. */
+static SDL_Thread *sram_thread;
+static SDL_atomic_t sram_written;
+static int sram_failed;
+
+static int sram_writer(void *unused) {
+    (void)unused;
+    int ok = sram_write(sram_path);
+    SDL_AtomicSet(&sram_written, 1);
+    return ok;
+}
+
+static void sram_result(int ok) {
+    if (!ok && !sram_failed) fprintf(stderr, "cannot write battery save %s\n", sram_path);
+    sram_failed = !ok;
+}
+
+/* Only $7400-$7FFF holds save data; the rest is scratch that changes all the time.
+ * wait: return only when the file is complete. */
+static void sram_flush(int wait) {
+    if (!sram_path[0]) return;
+    if (sram_thread && (wait || SDL_AtomicGet(&sram_written))) {
+        int ok;
+        SDL_WaitThread(sram_thread, &ok);
+        sram_thread = NULL;
+        sram_result(ok);
+    }
+    if (sram_thread || (!sram_failed && !memcmp(sram_saved + 0x1400, wram + 0x1400, 0xC00))) return;
+    memcpy(sram_saved, wram, sizeof wram);
+    SDL_AtomicSet(&sram_written, 0);
+    if (!wait) sram_thread = SDL_CreateThread(sram_writer, "save", NULL);
+    if (!sram_thread) sram_result(sram_write(sram_path));
 }
 
 static void sram_load(void) {
@@ -338,7 +364,7 @@ static uint32_t hash_words(const uint32_t *p, size_t n) {
 
 void runtime_shutdown(void) {
     if (verbose) runtime_stats();
-    sram_flush();
+    sram_flush(1);
     record_flush();
     if (record_f) { fclose(record_f); record_f = NULL; }
     if (ramlog_f) { fclose(ramlog_f); ramlog_f = NULL; }
@@ -479,6 +505,7 @@ static void open_window(void) {
     win = SDL_CreateWindow("EarthBound Beginnings", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_SetWindowMinimumSize(win, NES_W, NES_H);
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d11");      /* more even than SDL's first choice, Direct3D 9 */
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE);
     if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
     if (!win || !ren) fatal("cannot open a window: %s", SDL_GetError());
@@ -568,7 +595,7 @@ void frame_complete(void) {
             if (wav_f) { fwrite(buf, 2, n, wav_f); wav_samples += n; }
     }
 
-    if (frame_no % 60 == 0) sram_flush();
+    if (frame_no % 60 == 0) sram_flush(opt_headless);
 
     pad_state = next_input();
     if (record_f) {
