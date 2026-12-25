@@ -97,7 +97,7 @@ void send_vram_queue(void) {
 }
 
 /* copy 32 bytes of commands from ROM (address in X, Y) and start them */
-static void send_commands(u16 from) {
+void send_commands(u16 from) {
     wait_vram_queue();
     temp = from;
     for (int i = 0; i < 32; i++) vram_queue[i] = rd(from + i);

@@ -12,7 +12,7 @@ from live import replaced  # noqa: E402
 from rom import Rom  # noqa: E402
 
 PARTS = {0: "names", 19: "scripts, menus", 20: "title menu, scenes", 23: "battle", 24: "save slot window",
-         25: "windows, scenes", 26: "intro, ending", 28: "sound", 30: "map, objects, core"}
+         25: "windows, scenes", 26: "intro, ending", 27: "sound of the ending", 28: "sound", 30: "map, objects, core"}
 
 
 def main():

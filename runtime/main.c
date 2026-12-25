@@ -47,7 +47,7 @@ static void wav_header(FILE *f, uint32_t n) {
     fwrite(h, 1, 44, f);
     fseek(f, 0, SEEK_END);
 }
-#define MAX_POKES 32
+#define MAX_POKES 512
 static struct { uint16_t addr; uint8_t val; long from, to; } pokes[MAX_POKES];
 static int npokes;
 
@@ -592,6 +592,7 @@ static void usage(void) {
             "  --original          run the recompiled 6502 code only, not the C versions in src/\n"
             "  --verify            compare every C version with the original on each call\n"
             "  --verify-waits N    also functions that wait, for N frames each (default 0)\n"
+            "  --verify-only LIST  only these functions, for example \"f_20_9400 f_28_8000\"\n"
             "  --scramble          with --verify: also destroy declared scratch variables\n"
             "  --fuzz FRAME N SEED with --verify: at that frame, compare in N made-up situations (fuzz.c)\n"
             "  --fuzz-events FRAME SECONDS SEED  the same with random conversations and menus\n"
@@ -677,6 +678,7 @@ int main(int argc, char **argv) {
             pokes[npokes].addr = ad; pokes[npokes].val = va;
             pokes[npokes].from = from; pokes[npokes].to = to; npokes++;
         }
+        else if (!strcmp(a, "--verify-only")) { NEED(1); verify_only = argv[++i]; }
         else if (!strcmp(a, "--save-at")) { NEED(2); opt_save_at = atol(argv[++i]); opt_save_file = argv[++i]; }
         else if (!strcmp(a, "--load")) { NEED(1); opt_load_file = argv[++i]; }
         else if (!strcmp(a, "--width")) { NEED(1); int w = atoi(argv[++i]); wide_width = SDL_clamp(w, NES_W, WIDE_MAX) & ~1; }

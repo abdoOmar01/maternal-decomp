@@ -9,8 +9,8 @@ program: true widescreen, no flicker, no slowdown.
 | ![A graveyard among bare trees](docs/screenshots/graveyard.png) | ![A house in the snow](docs/screenshots/snow.png) |
 | ![A battle with the command menu](docs/screenshots/battle.png) | ![The goods menu in a town](docs/screenshots/menu.png) |
 
-**There is no game data in this repository.** You need your own copy of the ROM to build it. A finished exe
-contains data from your ROM, so please don't share it.
+**This project needs *MOTHER Restored* v2.0.** There is no game data in this repository: you need your own copy of
+that ROM to build it. A finished exe contains data from your ROM, so please don't share it.
 
 ## What is different from the NES
 
@@ -30,16 +30,17 @@ You need [MSYS2](https://www.msys2.org/) with these packages, in its UCRT64 shel
 pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,SDL2,python,python-yaml}
 ```
 
-Put the ROM into this folder as `maternal.nes`. Only this one works, because every address in the code belongs
-to it:
+Put the *MOTHER Restored* v2.0 ROM into this folder as `maternal.nes`. No other version works, because every
+address in the code belongs to this one:
 
 | | |
 |---|---|
+| Version | *MOTHER Restored* v2.0 |
 | Size | 524,304 bytes (mapper 4, 256 KB PRG, 256 KB CHR) |
 | SHA-1 | `320e027a6a138d73729161a54e182a2ddede75f6` |
 
-It is a modified version of the game, very probably *MOTHER Restored*. The plain EarthBound Beginnings ROM differs
-in 2.5 % of the instructions and does not work yet.
+*MOTHER Restored* is a modified version of EarthBound Beginnings. The plain EarthBound Beginnings ROM differs in
+2.5 % of the instructions and does not work.
 
 ```sh
 cmake -B build/cmake -G Ninja
@@ -79,7 +80,8 @@ So the game is complete and playable at every point, and more of it becomes read
 | Map, camera, characters, party | done |
 | Conversations, menus, shops, items | done |
 | Battles | done |
-| Title, naming, ending, sound | not yet |
+| Title, naming, ending, sound | done |
+| Main loop, raster splits, start-up | not yet |
 | Map, text and music as editable files | not yet |
 
 `python tools/progress.py` counts it exactly.
@@ -101,8 +103,9 @@ python tools/regress.py --play      # the pictures, as the game is played
 python tools/asm.py                 # does the disassembly still build the same ROM?
 ```
 
-`tools/checks/` has the longer checks: random conversations, random battles, every door of the map, widescreen, quick saves. They
-need Bash and Python with PyYAML and Pillow, and are run from this folder.
+`tools/checks/` has the longer checks: random conversations, random battles, random names, every door of the map,
+every song and sound effect, the ending, widescreen, quick saves. They need Bash and Python with PyYAML and
+Pillow, and are run from this folder.
 
 ## Legal
 

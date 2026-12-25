@@ -10,6 +10,7 @@ entries:
   - "25:A5CC"
   - "25:A6C1"
   - "25:A6C2"
+  - "27:8000"   # sound during the ending
   # sound commands in the tables at 28:800D
   - "28:8321"
   - "28:8393"

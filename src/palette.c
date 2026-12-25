@@ -170,7 +170,7 @@ void set_picture_banks(u16 a) {
 ENTRY(f_30_CEE8) { set_picture_banks(temp = rX << 8 | rA); }
 
 /* 2 KB of CHR bank `bank` to work RAM, 64 bytes per frame */
-static void read_chr(u16 to, u8 bank) {
+void read_picture_rom(u16 to, u8 bank) {
     wait_vram_queue();
     select_bank(1, bank);
     vram_queue[0] = VRAM_READ;
@@ -190,8 +190,8 @@ static void read_chr(u16 to, u8 bank) {
     vram_queue[3] = 0;
 }
 
-ENTRY(f_30_CE08, .scratch = {0x60, 0x61}) { read_chr(rX << 8 | rA, rY); }
-ENTRY(f_30_CE02, .scratch = {0x60, 0x61}) { read_chr(0x6C00, 0x5E); }
+ENTRY(f_30_CE08, .scratch = {0x60, 0x61}) { read_picture_rom(rX << 8 | rA, rY); }
+ENTRY(f_30_CE02, .scratch = {0x60, 0x61}) { read_picture_rom(0x6C00, 0x5E); }
 
 static void queue_64(u8 command, u16 address) {
     wait_vram_queue();

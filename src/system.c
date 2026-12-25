@@ -85,6 +85,18 @@ ENTRY(f_30_FD4F, .keeps = A | X | Y | CARRY | ZERO | NEGATIVE | OVERFLOW_FLAG, .
     NZ(rA);
 }
 
+void wait_for_a_or_b(void) {
+    pressed_latch[0] = 0;
+    u8 buttons;
+    do {
+        wait_frame();
+        buttons = pressed_latch[0];
+        pressed_latch[0] = 0;
+    } while (!(buttons & (BUTTON_A | BUTTON_B)));
+}
+
+ENTRY(f_30_F29E) { wait_for_a_or_b(); }
+
 void play_music(u8 song) {
     if (song != music_playing) music_request = song;
     wait_frame();
@@ -232,7 +244,8 @@ static void frame_interrupt(void) {
 }
 
 ENTRY(f_30_F79F, .keeps = A | X | Y, .interrupt = 1,
-      .scratch = {0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF}) {
+      .scratch = {0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
+                  SOUND_TEMPS}) {
     u8 a = rA, x = rX, y = rY;
     rd(PPUSTATUS);
     if (!(nmi_state & 0x80)) frame_interrupt();     /* else the last one is still running */

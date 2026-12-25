@@ -26,14 +26,14 @@ void save_game(void) {
 /* callers checked: phone call (19:A15C, 19:B4A2) and title menu (20:946F, 20:94BB) */
 ENTRY(f_19_BE57, .scratch = {0x60, 0x61, 0x64, 0x65, 0x68, 0x69}) { save_game(); }
 
-static void load_game(u8 n) {
+void load_game(u8 n) {
     const u8 *slot = slot_address(n);
     unlock_save_ram();
     for (int i = 0; i < SLOT_SIZE; i++) current[i] = slot[i];
     lock_save_ram();
 }
 
-static int save_is_valid(void) {
+int save_is_valid(void) {
     return (save_slot & 0xF0) == 0xB0 && save_magic == 0xE9 && checksum() == 0;
 }
 

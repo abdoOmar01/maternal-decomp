@@ -28,13 +28,15 @@ void battle_effect(u8 n) {
 
 ENTRY(f_30_F41F, .keeps = A | Y, IN_BATTLE) { battle_effect(rA); }
 
-/* 15 shots in a row, for the ending */
-ENTRY(f_30_F465) {
+/* 15 times the cursor's sound: a name is not allowed */
+void buzz(void) {
     for (int i = 0; i < 15; i++) {
         sound_request = 5;
         wait_frames(2);
     }
 }
+
+ENTRY(f_30_F465) { buzz(); }
 
 void change_music(u8 song) {
     if (song != music_playing) music_request = song;
@@ -52,12 +54,14 @@ void send_palette(void) {
     send_vram_queue();
 }
 
-/* 32 colours at temp */
-ENTRY(f_30_F496) {
+/* 32 colours at an address */
+void send_colours(u16 from) {
     wait_vram_queue();
-    for (int i = 0; i < 32; i++) palette[i] = rd(temp + i);
+    for (int i = 0; i < 32; i++) palette[i] = rd(from + i);
     send_palette();
 }
+
+ENTRY(f_30_F496) { send_colours(temp); }
 
 void set_battle_backdrop(u8 colour) {
     wait_vram_queue();

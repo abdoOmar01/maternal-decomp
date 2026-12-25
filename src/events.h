@@ -122,6 +122,8 @@ int update_party(void);
 void reorder_party(void);
 void jingle(u8 song);
 void save_game(void);
+void load_game(u8 slot);
+int save_is_valid(void);                /* the one just loaded */
 void teleport(void);
 void fade_out(void);
 void fade_to_black(void);
@@ -130,6 +132,9 @@ void fade_in(void);
 void flash_to(u8 colour);
 void set_backdrop(u8 colour);
 void load_palette(u16 a);
+void send_colours(u16 from);            /* the same without waiting for the frame */
+void send_palette(void);
+void buzz(void);
 void restore_and_show_palette(void);
 void fade_all_to(u8 colour);
 void darken_background(void);

@@ -114,7 +114,6 @@ enum {
 void show(u8 layout);
 void set_names(void);                   /* actor_name and target_name */
 void message(u8 n);                     /* 0 = none */
-void wait_for_a_or_b(void);
 void show_party_status(void);
 int is_weak(const Fighter *f);          /* less than a quarter of its HP */
 void name_thing(u16 record);

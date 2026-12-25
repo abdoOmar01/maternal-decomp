@@ -30,6 +30,7 @@ long timed_budget;
 static enum { NONE, TRIAL_ORIGINAL, TRIAL_C } trial;
 static jmp_buf trial_abort;
 static uint64_t trial_limit;
+const char *verify_only;
 int original_depth;                     /* originals of C functions that are running for real */
 static uint16_t resume_addr;            /* entry of the C function a wait belongs to */
 static int resumable;
@@ -151,7 +152,7 @@ static int is_scratch(const entry_t *e, int a) {
 
 /* what depends on the moment within the frame: temporaries of the frame
  * interrupt, and how many raster interrupts there have been */
-static int is_clock(int a) { return (a >= 0xC0 && a <= 0xCF) || a == 0xED; }
+static int is_clock(int a) { return (a >= 0xB0 && a <= 0xCF && a != 0xBB && a != 0xBC) || a == 0xED; }
 
 /* The bank register that was selected last: every bank switch selects its own. */
 #define SELECT_SHADOW 0xEE
@@ -178,7 +179,11 @@ static int compare(const entry_t *e, const result_t *o, const result_t *c) {
     for (size_t i = 1; i < mapper_size; i++)            /* 0 = the selected register */
         if (!(timed && irq_lines && i >= 3 && i <= 6) &&        /* raster interrupts switch these within the picture */
             o->mapper[i] != c->mapper[i]) DIFFER(" mapper[%d]=%02X/%02X", (int)i, o->mapper[i], c->mapper[i]);
-    if (o->napu != c->napu || memcmp(o->apu, c->apu, o->napu * 4)) DIFFER(" sound writes %d/%d", o->napu, c->napu);
+    if (o->napu != c->napu || memcmp(o->apu, c->apu, o->napu * 4)) {
+        int i = 0;
+        while (i < o->napu && i < c->napu && o->apu[i] == c->apu[i]) i++;
+        DIFFER(" sound writes %d/%d, number %d: %06X/%06X", o->napu, c->napu, i, i < o->napu ? o->apu[i] : 0, i < c->napu ? c->apu[i] : 0);
+    }
     if (timed) {
         if (o->frames != c->frames) TELL(" %d/%d frames", o->frames, c->frames);
         int pictures = 0, sounds = 0, first = 0;
@@ -309,6 +314,7 @@ static uint8_t rubbish(void) {
 void decompiled(const entry_t *e, uint16_t addr, fn_t original) {
     if (run_mode == RUN_ORIGINAL || (trial == TRIAL_ORIGINAL && !e->pointless)) { original(); return; }
     if (run_mode == RUN_C || trial) { run_c(e, addr); return; }
+    if (verify_only && !strstr(verify_only, e->name)) { original(); return; }
 
     if (fuzz_rounds && !fuzzing && frame_no >= fuzz_frame && addr == 0xDE99) {      /* once, in the main loop */
         fuzz_story ? fuzz_events() : fuzz_run();
@@ -360,11 +366,15 @@ void save_point(uint16_t rest) {
     if (rest) resume_addr = rest;
 }
 
-static const entry_t rest_entry = {.name = "rest of a battle", .body = rest_of_battle};
+static const entry_t rests[] = {
+    {.name = "rest of a battle", .body = rest_of_battle},
+    {.name = "rest of the title screen", .body = rest_of_naming},
+    {.name = "rest of the ending", .body = rest_of_ending},
+};
 
 int run_rest(uint16_t addr) {
-    if (addr != REST_OF_BATTLE) return 0;
-    run_c(&rest_entry, addr);
+    if (addr < REST_OF_BATTLE || addr > REST_OF_ENDING) return 0;
+    run_c(&rests[addr - REST_OF_BATTLE], addr);
     return 1;
 }
 

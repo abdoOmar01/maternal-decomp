@@ -92,26 +92,21 @@ static int decode(u8 code, int marks, u8 *tile) {
     return TEXT_TILE;
 }
 
-/* (The variables below are only temporary, but the naming screen still sees them.) */
+/* text at an address, or a number of so many bytes there; width 0 = as long as it is */
 static void print_memory(u16 from, u8 bytes, u8 width, int marks) {
-    ram[0x66] = bytes;
-    ptr_a = from;
     if (bytes) {
         u32 n = 0;
         for (int i = bytes; i--;) n = n << 8 | rd(from + i);
         int first = number_text(n);
         if (!width) width = 8 - first;
-        ptr_a = 0x68 + 8 - width;
-        temp = ram[0x62] = 0;
-        ram[0x63] = first;
+        from = 0x68 + 8 - width;
     }
     u8 tile;
-    for (int i = 0; decode(rd(ptr_a + i), marks, &tile) == TEXT_TILE; i++) {
+    for (; decode(rd(from), marks, &tile) == TEXT_TILE; from++) {
         put(tile);
-        if (!--width) { ram[0x67] = 0; return; }
+        if (!--width) return;
     }
     while (--width < 0x80) put(SPACE);
-    ram[0x67] = width;
 }
 
 u8 print_row(int marks) {
@@ -216,17 +211,20 @@ u8 print_at(u16 text) {
     return print_line();
 }
 
-#define PRINT_TEMPS 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7F
+#define PRINT_TEMPS 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7F
 ENTRY(f_30_C6D2, .keeps = A, .scratch = {PRINT_TEMPS}) { rA = print_line(); }
 ENTRY(f_30_C6DB, .keeps = A, .scratch = {PRINT_TEMPS}) { rA = print_line_with_marks(); }
 
-/* all lines of a text, then one more below it */
-ENTRY(f_30_C67A, .keeps = A, .scratch = {PRINT_TEMPS}) {
+/* a window: all lines of its text, then the border below them */
+u8 print_window(u16 text) {
+    set_text(text);
     u8 end = print_line();
     while (end) end = print_line_with_marks();
     cursor_y++;
-    rA = print_line();
+    return print_line();
 }
+
+ENTRY(f_30_C67A, .keeps = A, .scratch = {PRINT_TEMPS}) { rA = print_window(text_ptr); }
 
 /* ---- the text box: one letter at a time ---- */
 static void type_letter(u8 letter) {

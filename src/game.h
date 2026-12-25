@@ -122,6 +122,7 @@ enum {
 #define MAP_TEMPS 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x94, 0x96, 0x97, \
     0x98, 0x99, 0x9A, 0x9B, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF
 #define MATH_TEMPS 0x3A, 0x3B, 0x3C, 0x3D, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x68, 0x69, 0x6A, 0x6B
+#define SOUND_TEMPS 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB6, 0xB7, 0xBA, 0xBD, 0xBE, 0xBF
 #define OBJECT_TEMPS 0x37, 0x38, 0x39, MATH_TEMPS
 
 static inline const u8 *rom_address(u16 a) { return FIXED_PTR + (a - 0xC000); }    /* fixed banks only */
@@ -136,6 +137,7 @@ void wait_vram_request(void);   /* until its commands are done */
 void wait_frame(void);
 void wait_frames(int n);
 u8 wait_button(void);
+void wait_for_a_or_b(void);
 
 void play_music(u8 song);
 
@@ -143,6 +145,7 @@ void play_music(u8 song);
 void run_vram_queue(void);
 void send_vram_queue(void);     /* start at the queue's first command */
 void clear_name_tables(void);
+void send_commands(u16 from);   /* 32 bytes for the queue */
 void backup_queue(void);
 void restore_queue(int n);
 
@@ -152,6 +155,7 @@ u8 print_line(void);            /* -> how it ended */
 u8 print_line_with_marks(void);
 u8 type_line(void);
 u8 print_at(u16 text);
+u8 print_window(u16 text);
 void remember_line(void);
 void scroll_text(u8 lines);
 void put_tile(u8 tile);
@@ -234,6 +238,7 @@ void show_palette(int frames);
 void save_palette(void);
 void fill_palette(u8 colour);
 void shake(void);
+void read_picture_rom(u16 to, u8 bank);  /* 2 KB of picture ROM to work RAM */
 
 /* ---- math.c ---- */
 u8 random(void);

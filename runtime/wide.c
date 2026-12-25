@@ -38,6 +38,8 @@ long wide_checked, wide_mismatched;
 #define EVENT_CHUNKS 0x1400     /* work RAM: replacements for chunks with b7 set */
 #define OBJECTS 0x0780          /* work RAM: 32 bytes each */
 #define OBJECT_COUNT 48
+#define SOUND_BANK 0x07         /* 27 only during the credits */
+#define WALKERS 0x59            /* credits: 1 = characters come in from the left, 2 = they leave (src/ending.c) */
 
 static uint16_t ram16(int a) { return ram[a] | ram[a + 1] << 8; }
 
@@ -230,8 +232,9 @@ static int build_entry(sprite_t *s, int room, int entry) {
     if (!count) return 0;
     if (count > room) count = room;
     /* positions have 9 bits: the object tells the far left from the far right */
-    const uint8_t *o = entry_owner(entry);
-    int near = 128, x = m[2] | (m[0] & 0x80) << 1, y = m[3] - ((m[1] & 0x80) << 1);
+    int walkers = ram[SOUND_BANK] == 27 ? ram[WALKERS] : 0;
+    const uint8_t *o = walkers ? NULL : entry_owner(entry);
+    int near = walkers == 1 ? 0 : walkers == 2 ? 256 : 128, x = m[2] | (m[0] & 0x80) << 1, y = m[3] - ((m[1] & 0x80) << 1);
     sprite_t t = {.entry = entry};
     if (o) {
         chunk_t c;
@@ -558,13 +561,26 @@ static void uncover_edge(const ppu_frame_t *f, int margin) {
         for (int x = 0; x < 8; x++) wide_fb[y * wide_width + margin + x] = colors[f->bg[y * NES_W + x]];
 }
 
-/* Continue a fixed picture sideways: repeat each line's edge pixel. */
-static void extend_edges(int margin) {
+/* Continue a fixed picture sideways: repeat each line's edge pixel, or what is
+ * behind it if a sprite is there. */
+static void extend_edges(const ppu_frame_t *f, int margin) {
+    uint8_t covered[2][NES_H] = {{0}};
+    int height = (f->ctrl & 0x20) ? 16 : 8;
+    for (const uint8_t *o = f->oam; o < f->oam + 256; o += 4)
+        for (int y = o[0] + 1; y <= o[0] + height && y < NES_H; y++) {
+            if (o[3] == 0) covered[0][y] = 1;
+            if (o[3] >= NES_W - 8) covered[1][y] = 1;
+        }
+    uint32_t colors[32];
+    ppu_colors(colors);
     for (int y = 0; y < NES_H; y++) {
         uint32_t *line = wide_fb + y * wide_width;
+        const uint8_t *bg = f->bg + y * NES_W;
+        uint32_t left = covered[0][y] ? colors[bg[0]] : line[margin];
+        uint32_t right = covered[1][y] ? colors[bg[NES_W - 1]] : line[margin + NES_W - 1];
         for (int x = 0; x < margin; x++) {
-            line[x] = line[margin];
-            line[margin + NES_W + x] = line[margin + NES_W - 1];
+            line[x] = left;
+            line[margin + NES_W + x] = right;
         }
     }
 }
@@ -581,7 +597,14 @@ void wide_compose(int check) {
         if (chr_ptr[0] == chr_rom + LANDSCAPE_CHR * 0x400 && f->line_y[200] >= NES_H) extend_landscape(f, margin);
         else if (margin) {
             uncover_edge(f, margin);
-            extend_edges(margin);
+            extend_edges(f, margin);
+            if (ram[SOUND_BANK] == 27 && ram[WALKERS] && f->mask & 0x10) {      /* beyond the old edges too */
+                uint32_t colors[32];
+                ppu_colors(colors);
+                memset(bg, 0, sizeof bg);
+                for (int y = 0; y < NES_H; y++) memcpy(bg + y * wide_width + margin, f->bg + y * NES_W, NES_W);
+                draw_sprites(bg, margin, f->ctrl, f->oam, colors);
+            }
         }
         return;
     }

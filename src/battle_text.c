@@ -216,18 +216,6 @@ void message(u8 n) {
 
 ENTRY(f_23_A3F8, .keeps = Y, IN_BATTLE) { message(rA); }
 
-void wait_for_a_or_b(void) {
-    pressed_latch[0] = 0;
-    u8 buttons;
-    do {
-        wait_frame();
-        buttons = pressed_latch[0];
-        pressed_latch[0] = 0;
-    } while (!(buttons & (BUTTON_A | BUTTON_B)));
-}
-
-ENTRY(f_30_F29E) { wait_for_a_or_b(); }
-
 /* ---- status of the party ----
  * A mark beside the status window blinks for those with few HP. */
 #define marks (&sprites[29])

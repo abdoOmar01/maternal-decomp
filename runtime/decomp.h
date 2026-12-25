@@ -39,6 +39,7 @@ extern int timed;                       /* trial run in which time passes nevert
 #define FROZEN (suspended && !timed)    /* no time passes */
 extern long timed_budget;               /* frames spent on each function that waits, 0 = do not compare them */
 void timed_frame(uint32_t picture);     /* at the end of each frame of such a run */
+extern const char *verify_only;          /* names of the functions to compare, NULL = all */
 extern int original_depth;
 extern int c_depth;                     /* C functions on the stack that a save state cannot capture */
 
@@ -64,8 +65,10 @@ void jump_6502(uint16_t addr);           /* go on there when the C function has 
 void restart_6502(uint16_t addr) __attribute__((noreturn));    /* forget what is running and go on there */
 /* From here on a quick save is possible although C functions are running: the
  * rest of the outermost one is then done by the function for this number. 0 = no more. */
-enum { REST_OF_BATTLE = 0xFFF1 };        /* (addresses in the unused end of the ROM) */
+enum { REST_OF_BATTLE = 0xFFF1, REST_OF_NAMING, REST_OF_ENDING };       /* (addresses in the unused end of the ROM) */
 void rest_of_battle(void);
+void rest_of_naming(void);
+void rest_of_ending(void);
 void save_point(uint16_t rest);
 int run_rest(uint16_t addr);             /* -> addr is such a number */
 void wait_for_interrupt(void);          /* let time pass until something may have changed */
