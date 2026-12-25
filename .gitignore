@@ -2,6 +2,7 @@
 *.nes
 gen/
 build/
+assets/
 # tests/coverage.txt, tests/golden/*.log and tests/replays/* hold addresses,
 # hashes and inputs only (no ROM data) and are meant to be committed.
 *.srm

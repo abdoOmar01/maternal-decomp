@@ -145,7 +145,7 @@ static void count_play_time(void) {
 ENTRY(f_30_FE86, .keeps = X | Y | OVERFLOW_FLAG) { count_play_time(); }
 
 /* ---- start ---- */
-static void init_memory(void) {
+void init_memory(void) {
     hook_sprites_cleared();
     for (int i = 0; i < 0x100; i++) ram[i] = 0;
     for (int i = 0; i < 64; i++) oam[i].y = OAM_HIDDEN;
@@ -160,7 +160,7 @@ static void init_memory(void) {
 
 ENTRY(f_30_FCEE) { init_memory(); }
 
-static void init_sound(void) {
+void init_sound(void) {
     sound_bank = 28;
     for (int i = 0; i < 0x100; i++) sound_ram[i] = 0;
     map_sound_banks();

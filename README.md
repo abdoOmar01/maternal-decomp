@@ -65,6 +65,33 @@ The game is `build/cmake/maternal.exe`. It is a single file that needs nothing e
 The first start writes `maternal.ini` next to the exe, with all settings explained: keys, picture shape, volume.
 The game's own saves are in `maternal.srm`.
 
+## Changing the game
+
+```sh
+python tools/assets.py unpack       # writes the game's data into assets/
+cmake --build build/cmake           # builds the game with everything you changed there
+```
+
+| In `assets/` | What it is | Edit it with |
+|---|---|---|
+| `messages.txt`, `menus.txt` | Everything the game says, and the menus | a text editor |
+| `enemies.yaml`, `battles.yaml`, `items.yaml`, `psi.yaml`, `heroes.yaml` | Values, prices, who carries what, who fights together | a text editor |
+| `journeys.yaml` | Fixed ways to travel | a text editor |
+| `map/world.tmx` | The whole world, with its people, doors and presents | [Tiled](https://www.mapeditor.org/) |
+| `map/chunks/`, `map/blocks/` | The pieces the world is made of, and where one can walk | Tiled |
+| `map/scripts/` | What people do and say, as readable commands | a text editor |
+| `map/palettes.yaml` | Colors | a text editor |
+| `graphics/` | All pictures, 4 shades of gray each | any program that saves PNG files |
+| `music/` | The songs, as notes | a text editor |
+
+- Each file explains itself at the top. If something does not fit, the build stops and says where, and why.
+- After changes to chunks, blocks, colors or graphics, `python tools/assets.py redraw` brings the pictures that Tiled
+  shows up to date. They need Pillow (`mingw-w64-ucrt-x86_64-python-pillow`).
+- `python tools/assets.py pack OUT.nes` writes a ROM image instead. It has less room: if the scripts of a region
+  grow a lot, they only fit into the Windows program.
+- To start again, rename or delete `assets/`. Without that folder the game is built unchanged.
+- The files contain the game's own text, pictures and music. Like the ROM, please don't share them.
+
 ## How it works
 
 1. `tools/recomp.py` translates the 6502 machine code in the ROM into C (`gen/`, never committed).
@@ -72,7 +99,7 @@ The game's own saves are in `maternal.srm`.
    `config/maternal.yaml`.
 3. `runtime/` is the machine around it: picture, sound, input, widescreen, saves.
 
-So the game is complete and playable at every point, and more of it becomes readable over time:
+Every instruction of the original now has a C version:
 
 | Part | In C |
 |---|---|
@@ -81,8 +108,8 @@ So the game is complete and playable at every point, and more of it becomes read
 | Conversations, menus, shops, items | done |
 | Battles | done |
 | Title, naming, ending, sound | done |
-| Main loop, raster splits, start-up | not yet |
-| Map, text and music as editable files | not yet |
+| Main loop, raster splits, start-up | done |
+| Map, text, pictures and music as editable files | done |
 
 `python tools/progress.py` counts it exactly.
 
@@ -94,17 +121,18 @@ Every C function carries the address of the original it replaces, and the origin
 - `--verify` runs both versions of each function from the same state and compares memory, video, sound and results.
 - `--fuzz`, `--fuzz-events` and `--fuzz-battles` do the same in random situations, up to whole conversations and
   battles with random buttons.
-- `--interp` runs a plain 6502 interpreter as the reference for everything else.
+- `--interp` runs a plain 6502 interpreter as the reference for the recompiled code.
 
 ```sh
 python tools/regress.py --diff      # recompiled code against the interpreter
 python tools/regress.py --verify    # C functions against the original
 python tools/regress.py --play      # the pictures, as the game is played
 python tools/asm.py                 # does the disassembly still build the same ROM?
+python tools/assets.py check        # do the unpacked files give the same ROM?
 ```
 
 `tools/checks/` has the longer checks: random conversations, random battles, random names, every door of the map,
-every song and sound effect, the ending, widescreen, quick saves. They need Bash and Python with PyYAML and
+every song and sound effect, the ending, widescreen, quick saves, random changes to the unpacked files. They need Bash and Python with PyYAML and
 Pillow, and are run from this folder.
 
 ## Legal

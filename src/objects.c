@@ -42,18 +42,13 @@ void find_next(Object *o) {
 }
 
 /* ---- loading ---- */
-/* The definitions of all areas are spread over three banks -> index in the bank */
+/* The definitions of all areas are spread over three banks (and more, if they were
+ * edited and got too long) -> index in the bank */
 u8 map_area_bank(u8 n) {
-    if (n >= 0x2B) {
-        select_bank(PRG_8000, 18);
-        return n - 0x2B;
-    }
-    if (n >= 0x1A) {
-        select_bank(PRG_8000, 17);
-        return n - 0x1A;
-    }
-    select_bank(PRG_8000, 16);
-    return n;
+    int bank = n >= 0x2B ? 2 : n >= 0x1A;
+    static const u8 first[] = {0, 0x1A, 0x2B};
+    select_bank(PRG_8000, n < 64 && moved_areas[n] ? MORE_PRG + bank : 16 + bank);
+    return n - first[bank];
 }
 
 ENTRY(f_30_DE6C, .keeps = A | X | Y | CARRY) {

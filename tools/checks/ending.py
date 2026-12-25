@@ -44,7 +44,7 @@ def run(name, *args, frames=FRAMES, log=True):
     return p.returncode, [l.split()[3] for l in open(out)] if log and not p.returncode else p.stderr
 
 
-def same_pictures(a, b):
+def same_pictures(a, b, tolerate=0):
     """-> what is wrong, or "" if both show the same with a constant delay"""
     ca, cb = Counter(a), Counter(b)
     where = {h: i for i, h in enumerate(b) if cb[h] == 1}
@@ -53,7 +53,7 @@ def same_pictures(a, b):
         return "delays %s" % sorted(delays)[:5]
     d = delays.pop()
     other = [i for i in range(max(0, -d), min(len(a), len(b) - d)) if a[i] != b[i + d]]
-    return "%d other pictures, first %d" % (len(other), other[0]) if other else ""
+    return "%d other pictures, first %d" % (len(other), other[0]) if len(other) > tolerate else ""
 
 
 def name_save():
@@ -86,7 +86,7 @@ def main():
     into_battle()
     play = ["--replay", O + "/en.txt", "--smooth"]
     wide = ["--width", "428", "--log-shown"]
-    saves = [4300, 4900, 9000, 11700, 16500]
+    saves = [2500, 4300, 4900, 9000, 11700, 16500]
     parts = "f_27_8000 f_28_8000 f_26_A05D f_20_9779 f_20_9920 f_20_97D6"
     jobs = {"c": play, "o": play + ["--original"], "cw": play + wide, "ow": play + wide + ["--original"],
             "v": play + ["--verify", "--verify-waits", "60000", "--verify-only", parts]}
@@ -97,7 +97,7 @@ def main():
         futures = {n: pool.submit(run, n, *a, log=n != "v" and n[0] != "s", frames=int(n[1:]) + 400 if n[0] == "s" else FRAMES) for n, a in jobs.items()}
         name = pool.submit(name_save)
         done = {n: f.result() for n, f in futures.items()}
-        loaded = {s: pool.submit(run, "l%d" % s, "--smooth", "--load", "%s/en_%d.st" % (O, s)) for s in saves}
+        loaded = {s: pool.submit(run, "l%d" % s, *(play if s < 3000 else ["--smooth"]), "--load", "%s/en_%d.st" % (O, s)) for s in saves}
         loaded = {s: f.result() for s, f in loaded.items()}
     def check(what, wrong):
         print("%-60s %s" % (what, wrong or "ok"))
@@ -115,7 +115,8 @@ def main():
     for s in saves:
         code, log = loaded[s]
         # the scenes before the credits start again from their first picture
-        check("quick save at %d" % s, same_pictures(log[4000 if s < 6000 else 0:], done["c"][1]) if not code else "exit code %d %s" % (code, log[-200:]))
+        # in the first one, overlapping characters may take turns in the other order: 3 pixels of some pictures
+        check("quick save at %d" % s, same_pictures(log[4000 if s < 6000 else 0:], done["c"][1], 60 if s < 3000 else 0) if not code else "exit code %d %s" % (code, log[-200:]))
     check("quick save while typing a name", name.result())
     return len(bad) > 0
 

@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from disasm import Analyzer, FIXED, load_config, region  # noqa: E402
 from m6502 import BRANCHES  # noqa: E402
-from rom import Rom, ROOT, emit_rom_c  # noqa: E402
+from rom import Rom, ROOT  # noqa: E402
 from symbols import Symbols  # noqa: E402
 
 SYMS = None  # set in main()
@@ -347,11 +347,6 @@ def main():
     SYMS = Symbols(cfg)
     overrides = find_overrides(args.src)
     os.makedirs(args.out, exist_ok=True)
-
-    rom_c = os.path.join(args.out, "rom_data.c")
-    if not os.path.exists(rom_c) or os.path.getmtime(rom_c) < max(
-            os.path.getmtime(p) for p in (args.rom, os.path.join(ROOT, "tools", "rom.py"))):
-        emit_rom_c(rom, rom_c)
 
     known = set(an.funcs)
     with GenFile(os.path.join(args.out, "symbols.h")) as h:

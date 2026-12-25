@@ -146,7 +146,7 @@ void darken_background(void) {
 }
 
 /* One event makes the ground shake now and then. */
-ENTRY(f_30_EEF0, .scratch = {0x60}) {
+void earthquake(void) {
     if (!(event_flags[0x1F] & 0x80) || random() & 0xC0) return;
     save_palette();
     darken_background();
@@ -157,6 +157,8 @@ ENTRY(f_30_EEF0, .scratch = {0x60}) {
     restore_palette();
     show_palette(1);
 }
+
+ENTRY(f_30_EEF0, .scratch = {0x60}) { earthquake(); }
 
 /* ---- CHR banks ---- */
 /* at this address: a bank for each of the 6 picture windows, 0 = keep */

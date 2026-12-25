@@ -127,7 +127,7 @@ static void play_moves(u16 moves) {
 ENTRY(f_20_97D6, .scratch = {SCENE_TEMPS}) { play_moves(rX << 8 | rA); }
 
 /* The party goes to meet the last enemy. */
-ENTRY(f_20_9779, .waits = 1, .scratch = {SCENE_TEMPS, MAP_TEMPS, OBJECT_TEMPS}) {
+void show_last_scene(void) {
     fade_all_to(0x38);
     show_scene(5);
     play_moves(BEFORE_BATTLE);
@@ -138,6 +138,8 @@ ENTRY(f_20_9779, .waits = 1, .scratch = {SCENE_TEMPS, MAP_TEMPS, OBJECT_TEMPS}) 
     read_picture_rom(0x6C00, 0x5E);
     place_party();
 }
+
+ENTRY(f_20_9779, .waits = 1, .scratch = {SCENE_TEMPS, MAP_TEMPS, OBJECT_TEMPS}) { show_last_scene(); }
 
 /* ---- the credits: bank 26 ----
  * A list of commands, one byte and its operands. */
@@ -353,14 +355,14 @@ static int run_credit(void) {
 }
 
 /* callers checked: nothing else runs during the credits */
-ENTRY(f_26_A05D, .keeps = Y, .scratch = {0x43, 0x42, 0x59, 0x5B, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F}) {
+ENTRY(f_26_A05D, .keeps = Y, .scratch = {0x43, 0x42, 0x59, 0x5A, 0x5B, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F}) {
     int length = run_credit();
     position += length & 0xFF00;
     rY = length;
 }
 
 /* A quick save goes on with the current command. */
-static void play_credits(void) {
+static void __attribute__((noreturn)) play_credits(void) {
     while (operand(0) != THE_END) {
         save_point(REST_OF_ENDING);
         position += run_credit();
@@ -392,7 +394,7 @@ static void begin_credits(void) {
 }
 
 /* After the last battle: the enemy leaves, then the credits, which never end. */
-ENTRY(f_20_97A3, .waits = 1) {
+void play_ending(void) {
     show_scene(14);
     play_moves(ENEMY_LEAVES);
     play_music(0xFF);
@@ -401,9 +403,12 @@ ENTRY(f_20_97A3, .waits = 1) {
     sound_ram[0xF4] = 1;
     play_moves(SHIP_LEAVES);
     select_bank(PRG_A000, 26);
+    save_point(0);
     begin_credits();
     play_credits();
 }
+
+ENTRY(f_20_97A3, .waits = 1) { play_ending(); }
 
 ALSO(f_20_983D, f_20_9878, f_20_9883, f_20_988D, f_20_988F, f_20_9919, f_20_998B, f_20_99A3, f_20_99AD, f_26_A000,
      f_26_A05A, f_26_A090, f_26_A0A0, f_26_A0B1, f_26_A0BD, f_26_A0CD, f_26_A0CE, f_26_A0E5, f_26_A0E6, f_26_A0EF,

@@ -118,6 +118,7 @@ def main():
     ap.add_argument("only", nargs="*")
     args = ap.parse_args()
 
+    args.exe = os.path.abspath(args.exe)
     cases = yaml.safe_load(open(os.path.join(TESTS, "cases.yaml")))["cases"]
     tmp = tempfile.mkdtemp(prefix="ebreg")
     golden_dir = os.path.join(TESTS, "golden")
@@ -166,6 +167,9 @@ def main():
             b.result()
             d = picture_diff(log, os.path.join(tmp, case["name"] + ".original.log"))
             status.append("original: " + ("match" if not d else "MISMATCH " + d))
+            if "original main loop" in err:
+                status.append("the original main loop was running")
+                d = 1
             failed += bool(d)
         elif args.update:
             with open(log) as src, open(golden, "w") as dst:

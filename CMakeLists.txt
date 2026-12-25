@@ -12,8 +12,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 
 set(GEN "${CMAKE_SOURCE_DIR}/gen")
-set(GEN_SOURCES
-  ${GEN}/rom_data.c ${GEN}/dispatch.c)
+set(GEN_SOURCES ${GEN}/dispatch.c)
 # banks 1-18 hold only map and object data
 set(CODE_BANKS 0)
 foreach(b RANGE 19 30)
@@ -34,15 +33,27 @@ add_custom_command(
   COMMENT "Recompiling 6502 code from the ROM"
   VERBATIM)
 
+# the ROM's data, with the changes from the files of `tools/assets.py unpack` if there are any
+set(ASSETS "${CMAKE_SOURCE_DIR}/assets" CACHE PATH "Folder with the unpacked data of the game")
+file(GLOB_RECURSE ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*)
+file(GLOB ASSET_TOOLS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/editable/*.py)
+set(ROM_DATA "${CMAKE_BINARY_DIR}/rom_data.c")
+add_custom_command(
+  OUTPUT ${ROM_DATA}
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/assets.py build ${ROM_DATA} ${ROM} ${ASSETS}
+  DEPENDS ${ASSET_FILES} ${ASSET_TOOLS} ${CMAKE_SOURCE_DIR}/tools/assets.py ${CMAKE_SOURCE_DIR}/tools/rom.py ${ROM}
+  COMMENT "Packing the game's data"
+  VERBATIM)
+
 add_executable(maternal
   runtime/main.c runtime/cpu.c runtime/ppu.c runtime/apu.c runtime/state.c runtime/mmc3.c runtime/wide.c runtime/settings.c runtime/decomp.c runtime/fuzz.c
   ${OVERRIDE_SOURCES}
-  ${GEN_SOURCES})
+  ${GEN_SOURCES} ${ROM_DATA})
 
 target_include_directories(maternal PRIVATE runtime ${GEN} ${SDL2_INCLUDE_DIRS})
 target_compile_options(maternal PRIVATE -Wall -Wno-unused-label -Wno-unused-parameter)
 # generated code has very large functions; -O1 keeps compile time sane
-set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-O1")
+set_source_files_properties(${GEN_SOURCES} ${ROM_DATA} PROPERTIES COMPILE_OPTIONS "-O1")
 
 option(STATIC_SDL "Link SDL2 statically" ON)
 if(STATIC_SDL)

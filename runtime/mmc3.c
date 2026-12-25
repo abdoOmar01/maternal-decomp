@@ -15,10 +15,15 @@ uint64_t irq_ready;     /* from this cycle on the CPU reacts to it */
 static uint8_t bank_select, regs[8];
 static uint8_t irq_latch, irq_counter, irq_reload, irq_enable;
 
+static uint8_t prg_number(uint8_t v) {
+    if (v >= MORE_PRG && v < MORE_PRG + MORE_BANKS) return PRG_BANKS + v - MORE_PRG;
+    return v & (PRG_BANKS - 1);
+}
+
 static void update_prg(void) {
     if (bank_select & 0x40) fatal("MMC3 PRG mode 1 is not supported (the game never uses it)");
-    prg_bank[0] = regs[6] & (PRG_BANKS - 1);
-    prg_bank[1] = regs[7] & (PRG_BANKS - 1);
+    prg_bank[0] = prg_number(regs[6]);
+    prg_bank[1] = prg_number(regs[7]);
     slot8_ptr = prg_rom + prg_bank[0] * 0x2000;
     slotA_ptr = prg_rom + prg_bank[1] * 0x2000;
 }

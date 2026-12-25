@@ -196,7 +196,7 @@ static void setup(void) {
 }
 
 /* ---- the command window ---- */
-static void command_menu(void) {
+void command_menu(void) {
     static void (*const actions[])(void) = {talk, check, goods_command, state, psi_command, setup};
     sound_request = SOUND_OPEN;
     open_window(COMMAND_WINDOW);
@@ -209,9 +209,8 @@ static void command_menu(void) {
     actions[menu_choice]();
 }
 
-/* ---- walking into somebody ----
- * -> 1 = nothing happened, and the pad can be used */
-static int touch(void) {
+/* ---- walking into somebody ---- */
+int touch(void) {
     if (touched_object()) {
         if (!go_on_with_script(object_at(object_ptr)->resume)) return 1;
         close_windows();
@@ -227,7 +226,7 @@ static int touch(void) {
 
 /* ---- Dad calls after 1 hour 45 minutes ---- */
 #define calls ram[0xD4]                 /* b7 = he has called */
-static void call_from_dad(void) {
+void call_from_dad(void) {
     if (calls & 0x80 || play_time[2] < 6 || play_time[1] < 0x90) return;
     calls |= 0x80;
     jingle(0x2F);
@@ -247,17 +246,22 @@ static void call_from_dad(void) {
     back_to_title();
 }
 
-/* ---- entry points ---- */
-ENTRY(f_19_A178, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { command_menu(); }
-ENTRY(f_19_A1C6, .keeps = CARRY, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { fC = touch(); }
-ENTRY(f_19_A000, .scratch = {EVENT_AND_MAP_TEMPS}) {
+/* ---- buttons that open something without the command window ---- */
+void open_state(void) {
     sound_request = SOUND_OPEN;
     state();
 }
-ENTRY(f_19_A82F, .scratch = {EVENT_AND_MAP_TEMPS}) {
+
+void open_town_map(void) {
     sound_request = SOUND_OPEN;
     show_town_map();
 }
+
+/* ---- entry points ---- */
+ENTRY(f_19_A178, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { command_menu(); }
+ENTRY(f_19_A1C6, .keeps = CARRY, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { fC = touch(); }
+ENTRY(f_19_A000, .scratch = {EVENT_AND_MAP_TEMPS}) { open_state(); }
+ENTRY(f_19_A82F, .scratch = {EVENT_AND_MAP_TEMPS}) { open_town_map(); }
 ENTRY(f_19_A123, .scratch = {EVENT_AND_MAP_TEMPS}) { call_from_dad(); }
 ALSO(f_19_A005, f_19_A08F, f_19_A0B3, f_19_A1BA, f_19_A1EA, f_19_A20F, f_19_A807, f_19_A80C, f_19_A811, f_19_A816,
      f_19_A825, f_25_A36E, f_25_A3CD)

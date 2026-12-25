@@ -91,7 +91,7 @@ static void look_for_enemies(void) {
 }
 
 /* after a step of the leader */
-static void after_step(void) {
+void after_step(void) {
     if (encounter | room_change | touched | scripted_move | ride | ride_step || camera_dir & 0x80) return;
     lose_health();
     look_for_enemies();

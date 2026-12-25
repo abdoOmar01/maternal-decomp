@@ -691,6 +691,10 @@ int main(int argc, char **argv) {
         else usage();
     }
 
+    if ((force_interp || run_mode != RUN_C) && memchr(moved_areas, 1, sizeof moved_areas)) {
+        fprintf(stderr, "the edited scripts are too long for the original code, only the C version can use them\n");
+        return 1;
+    }
     if (opt_replay && !load_replay(opt_replay)) { fprintf(stderr, "cannot open %s\n", opt_replay); return 1; }
     if (opt_record && !(record_f = fopen(opt_record, "w"))) { fprintf(stderr, "cannot open %s\n", opt_record); return 1; }
     if (opt_ramlog && !(ramlog_f = fopen(opt_ramlog, "w"))) { fprintf(stderr, "cannot open %s\n", opt_ramlog); return 1; }

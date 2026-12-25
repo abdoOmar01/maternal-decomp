@@ -18,6 +18,7 @@ typedef struct {
     int keeps;              /* registers and flags callers rely on: results, or left unchanged */
     int waits;              /* waits for the next frame; safe to start again from its entry */
     int interrupt;          /* ends with RTI */
+    int endless;            /* never returns: not compared as a whole */
     int pointless;          /* only takes time: leave it out of trial runs too */
     int (*ignored)(const uint8_t *memory, int a);   /* this address may differ */
     uint8_t scratch[80];    /* zero page temporaries that callers do not read back */
@@ -65,10 +66,15 @@ void jump_6502(uint16_t addr);           /* go on there when the C function has 
 void restart_6502(uint16_t addr) __attribute__((noreturn));    /* forget what is running and go on there */
 /* From here on a quick save is possible although C functions are running: the
  * rest of the outermost one is then done by the function for this number. 0 = no more. */
-enum { REST_OF_BATTLE = 0xFFF1, REST_OF_NAMING, REST_OF_ENDING };       /* (addresses in the unused end of the ROM) */
+enum { REST_OF_BATTLE = 0xFFF1, REST_OF_NAMING, REST_OF_ENDING, REST_OF_START, REST_OF_STEP, REST_OF_SCENE,
+       REST_OF_TELEPORT };       /* (addresses in the unused end of the ROM) */
 void rest_of_battle(void);
 void rest_of_naming(void);
 void rest_of_ending(void);
+void rest_of_start(void);
+void rest_of_step(void);
+void rest_of_scene(void);
+void rest_of_teleport(void);
 void save_point(uint16_t rest);
 int run_rest(uint16_t addr);             /* -> addr is such a number */
 void wait_for_interrupt(void);          /* let time pass until something may have changed */

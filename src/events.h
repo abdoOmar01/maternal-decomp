@@ -91,6 +91,8 @@ int go_on_with_script(u8 offset);       /* the same from somewhere else */
 void back_to_title(void) __attribute__((noreturn));
 void load_script(void);                 /* its definition: script_ptr, with its bank */
 void map_script_bank(void);
+void go_on_after_battle(void);
+void show_next_scene(void);             /* scenes.c */
 int old_script_pos(const u8 *memory, int a);    /* for .ignored of an ENTRY */
 int ask_choice(void);                   /* two answers below the last line: menu_choice, menu_buttons */
 void open_cash_window(void);
@@ -101,6 +103,12 @@ enum { SCENE_CRUMBS = 1, SCENE_HOOK = 2 };      /* scenes.c */
 void refresh_after_message(void);       /* wait for a button, then print the status again */
 void goods_command(void);
 void psi_command(void);
+void command_menu(void);
+void open_state(void);
+void open_town_map(void);
+void call_from_dad(void);
+int touch(void);                        /* -> 1 = nothing happened, and the pad can be used */
+void after_step(void);                  /* encounters.c */
 void revive(void);                      /* hero_ptr is awake again */
 void rest(void);                        /* everyone recovers */
 void flash_screen(void);

@@ -129,6 +129,8 @@ static inline const u8 *rom_address(u16 a) { return FIXED_PTR + (a - 0xC000); } 
 
 /* ---- system.c ---- */
 void select_bank(u8 slot, u8 bank);
+void init_memory(void);
+void init_sound(void);
 void map_sound_banks(void);
 void unlock_save_ram(void);
 void lock_save_ram(void);
@@ -231,13 +233,21 @@ void end_animation(void);
 
 /* ---- walk.c ---- */
 void set_ride_step(u8 step);
+u8 button_setting(u8 buttons);
 void move_picture(void);
+
+/* ---- title.c, ending.c ---- */
+void run_title(void);           /* until a game is chosen */
+void finish_naming(void);       /* the same after a quick save */
+void show_last_scene(void);
+void play_ending(void) __attribute__((noreturn));
 
 /* ---- palette.c ---- */
 void show_palette(int frames);
 void save_palette(void);
 void fill_palette(u8 colour);
 void shake(void);
+void earthquake(void);
 void read_picture_rom(u16 to, u8 bank);  /* 2 KB of picture ROM to work RAM */
 
 /* ---- math.c ---- */

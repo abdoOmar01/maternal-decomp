@@ -312,8 +312,12 @@ static uint8_t rubbish(void) {
 }
 
 void decompiled(const entry_t *e, uint16_t addr, fn_t original) {
+    static int old_loop;                /* after loading a quick save of an earlier version */
     if (run_mode == RUN_ORIGINAL || (trial == TRIAL_ORIGINAL && !e->pointless)) { original(); return; }
+    if (run_mode == RUN_C && addr == 0xDE99 && !old_loop++)     /* the C loop calls move_others() directly */
+        fprintf(stderr, "the original main loop is running\n");
     if (run_mode == RUN_C || trial) { run_c(e, addr); return; }
+    if (e->endless) { original(); return; }
     if (verify_only && !strstr(verify_only, e->name)) { original(); return; }
 
     if (fuzz_rounds && !fuzzing && frame_no >= fuzz_frame && addr == 0xDE99) {      /* once, in the main loop */
@@ -370,10 +374,14 @@ static const entry_t rests[] = {
     {.name = "rest of a battle", .body = rest_of_battle},
     {.name = "rest of the title screen", .body = rest_of_naming},
     {.name = "rest of the ending", .body = rest_of_ending},
+    {.name = "rest of the start", .body = rest_of_start},
+    {.name = "rest of a step", .body = rest_of_step},
+    {.name = "rest of the last scene", .body = rest_of_scene},
+    {.name = "rest of a teleport", .body = rest_of_teleport},
 };
 
 int run_rest(uint16_t addr) {
-    if (addr < REST_OF_BATTLE || addr > REST_OF_ENDING) return 0;
+    if (addr < REST_OF_BATTLE || addr > REST_OF_TELEPORT) return 0;
     run_c(&rests[addr - REST_OF_BATTLE], addr);
     return 1;
 }

@@ -34,6 +34,8 @@ typedef struct {
 #define ENEMIES 0x80            /* offset of the first enemy */
 static inline Fighter *fighter_at(u8 offset) { return (Fighter *)(ram + 0x600 + offset); }
 static inline u8 offset_of(const Fighter *f) { return (const u8 *)f - (ram + 0x600); }
+int fight(void);                        /* -> 1 = everybody is unconscious */
+int finish_battle(void);                /* the same from the menus on, see save_point */
 static inline int is_enemy(u8 offset) { return offset & ENEMIES; }
 
 enum { SHOCKED = 0x04, CONFUSED = 0x08, ASLEEP = 0x10, NUMB = 0x20 };     /* status, besides COLD, POISONED... */

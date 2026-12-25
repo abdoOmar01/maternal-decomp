@@ -54,10 +54,14 @@ void move_picture(void) {
 
 ENTRY(f_30_CC2B, .scratch = {MAP_TEMPS}) { move_picture(); }
 
-/* A = pressed buttons -> what the button is set to in the game's settings */
-ENTRY(f_30_CC9D, .keeps = A | ZERO | NEGATIVE) {
+/* what a button is set to in the game's settings */
+u8 button_setting(u8 buttons) {
     static const u8 numbers[8] = {0, 1, 2, 1};
-    rA = wram[0x143C + numbers[rA >> 4 & 7]];
+    return wram[0x143C + numbers[buttons >> 4 & 7]];
+}
+
+ENTRY(f_30_CC9D, .keeps = A | ZERO | NEGATIVE) {
+    rA = button_setting(rA);
     NZ(rA);
 }
 

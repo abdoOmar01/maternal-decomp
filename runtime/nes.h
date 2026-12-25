@@ -39,9 +39,14 @@ extern uint64_t next_event;  /* cycles value at which sync() must run */
 
 /* ---- ROM / mapper (MMC3) ---- */
 #define PRG_BANKS 32
+/* Not in the ROM: room for the scripts of areas that got too long (tools/editable/events.py). select_bank() takes
+ * MORE_PRG + 0, 1, 2 for them; the game itself never selects such numbers. */
+#define MORE_BANKS 3
+#define MORE_PRG 0x60
 #define CHR_KB 256
 #define FIXED_BANK 30
-extern const uint8_t prg_rom[PRG_BANKS * 0x2000];
+extern const uint8_t prg_rom[(PRG_BANKS + MORE_BANKS) * 0x2000];
+extern const uint8_t moved_areas[64];   /* 1 = its objects and scripts are in the additional bank */
 extern const uint8_t chr_rom[CHR_KB * 0x400];
 extern uint8_t prg_bank[2];            /* 8 KB banks mapped at $8000 and $A000 */
 extern const uint8_t *slot8_ptr;       /* prg_rom + prg_bank[0]*0x2000 */

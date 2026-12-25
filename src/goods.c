@@ -352,8 +352,8 @@ static int teleport_psi(void) {
     say(MSG_TRIED);
     end_messages();
     teleport();
-    rS += 2;                            /* never back to who opened the menu */
-    restart_6502(0xCB76);               /* main loop, behind entering a room */
+    rS = 0xFF;                          /* never back to who opened the menu */
+    restart_6502(REST_OF_TELEPORT);     /* main loop, behind entering a room */
 }
 
 static int try_on_receiver(void) {

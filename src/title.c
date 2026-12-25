@@ -471,13 +471,15 @@ static int choose_slot(void) {
     }
 }
 
-ENTRY(f_20_9400, .waits = 1, .scratch = {TITLE_TEMPS}) {
+void run_title(void) {
     select_bank(PRG_A000, 19);
     show_title();
     while (!choose_slot());
 }
 
-void rest_of_naming(void) {
+ENTRY(f_20_9400, .waits = 1, .scratch = {TITLE_TEMPS}) { run_title(); }
+
+void finish_naming(void) {
     select_bank(PRG_8000, 20);
     select_bank(PRG_A000, 19);
     if (enter_names(1)) save_game();

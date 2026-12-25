@@ -262,21 +262,25 @@ static int leave_battle(void) {
 
 ENTRY(f_30_ECA3, .keeps = CARRY, .ignored = battle_leftover, .scratch = {OBJECT_TEMPS, BATTLE_TEMPS}) { fC = !leave_battle(); }
 
-ENTRY(f_30_F202, .keeps = CARRY, .ignored = battle_leftover, .scratch = {OBJECT_TEMPS, MAP_TEMPS, BATTLE_TEMPS}) {
+int fight(void) {
     enter_battle();
     begin_rounds();
     if (play_until_menu()) play_from_menu();
     end_rounds();
-    fC = !leave_battle();
+    return !leave_battle();
+}
+
+ENTRY(f_30_F202, .keeps = CARRY, .ignored = battle_leftover, .scratch = {OBJECT_TEMPS, MAP_TEMPS, BATTLE_TEMPS}) {
+    fC = fight();
 }
 
 /* a quick save goes on here, whatever was mapped */
-void rest_of_battle(void) {
+int finish_battle(void) {
     select_bank(PRG_A000, 23);
     map_battle_data();
     play_from_menu();
     end_rounds();
-    fC = !leave_battle();
+    return !leave_battle();
 }
 
 ALSO(f_30_ED01, f_30_F74C, f_30_F759, f_30_F760, f_30_F765, f_30_FEE8, f_23_A1DD, f_23_A22D, f_23_A3D2)

@@ -189,11 +189,14 @@ static void play_scene(u8 n) {
     scenes[n]();
 }
 
-ENTRY(f_19_BCEC, .scratch = {EVENT_AND_MAP_TEMPS}) {
+/* `scene`: chosen by a script or item; 0 = only leave the room */
+void show_next_scene(void) {
     u8 n = scene;
     scene = 0;
     play_scene(n);
 }
+
+ENTRY(f_19_BCEC, .scratch = {EVENT_AND_MAP_TEMPS}) { show_next_scene(); }
 
 /* ---- shown by scripts: bank 25 ---- */
 /* 4 pictures from the object meet the party in a flash and become one */

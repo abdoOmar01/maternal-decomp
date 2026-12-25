@@ -916,6 +916,13 @@ int old_script_pos(const u8 *memory, int a) { return a == 0x35 && !memory[0x48];
 
 ALSO(f_19_AB3E, f_19_AB41, f_19_AB43, f_19_AB48)
 
+/* the script that started the battle */
+void go_on_after_battle(void) {
+    u8 offset = script_pos;
+    touched_object();
+    go_on_with_script(offset);
+}
+
 /* A = command, Y = its position: only called while the original runs, so that
  * --verify compares every command by itself */
 ENTRY(f_19_AB5E, .keeps = Y, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) {
@@ -924,11 +931,7 @@ ENTRY(f_19_AB5E, .keeps = Y, .ignored = old_script_pos, .scratch = {EVENT_AND_MA
 }
 
 ENTRY(f_19_AB0F, .keeps = CARRY, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { fC = !run_script_of_object(script_event); }
-ENTRY(f_19_AB53, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) {     /* after a battle */
-    u8 offset = script_pos;
-    touched_object();
-    go_on_with_script(offset);
-}
+ENTRY(f_19_AB53, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { go_on_after_battle(); }
 ENTRY(f_19_AD1A, .ignored = old_script_pos, .scratch = {EVENT_AND_MAP_TEMPS}) { show_message(); }
 ENTRY(f_19_AB30, .keeps = CARRY, .scratch = {EVENT_AND_MAP_TEMPS}) { fC = !end_messages(); }
 ALSO(f_19_AB19, f_19_AB23, f_19_AC41, f_19_AC44, f_19_AC4B, f_19_AC54, f_19_AC57, f_19_AC61, f_19_AC6A, f_19_AC6D,

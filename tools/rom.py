@@ -12,6 +12,7 @@ EXPECTED_SHA1 = "320e027a6a138d73729161a54e182a2ddede75f6"
 
 BANK_SIZE = 0x2000
 FIXED_BANK = 30
+MORE_BANKS = 3
 
 
 class Rom:
@@ -23,9 +24,16 @@ class Rom:
         self.sha1 = hashlib.sha1(data).hexdigest()
         prg_size, chr_size = data[4] * 0x4000, data[5] * 0x2000
         self.mapper = (data[6] >> 4) | (data[7] & 0xF0)
-        self.prg = data[16:16 + prg_size]
-        self.chr = data[16 + prg_size:16 + prg_size + chr_size]
+        self.header = data[:16]
         self.prg_banks = prg_size // BANK_SIZE
+        # additional banks for scripts that got too long, see tools/editable/events.py; and which areas are there
+        self.more, self.moved = b"\xFF" * MORE_BANKS * BANK_SIZE, bytes(64)
+        self.replace(data[16:16 + prg_size], data[16 + prg_size:16 + prg_size + chr_size])
+
+    def replace(self, prg, chr_):
+        """prg: with or without the additional banks"""
+        self.prg, self.chr = bytes(prg[:self.prg_banks * BANK_SIZE]), bytes(chr_)
+        self.more = bytes(prg[self.prg_banks * BANK_SIZE:]) or self.more
         self.banks = [self.prg[i * BANK_SIZE:(i + 1) * BANK_SIZE] for i in range(self.prg_banks)]
 
     def check(self):
@@ -38,6 +46,12 @@ class Rom:
             raise SystemExit("not an EarthBound Beginnings ROM (need MMC3, 256 KB PRG, 256 KB CHR)" + wrong)
         if wrong:
             raise SystemExit(wrong.strip())
+
+    def save(self, path):
+        if any(self.moved):
+            raise SystemExit("\nThe scripts are too long for a ROM file, they only fit into the Windows program.\n")
+        with open(path, "wb") as f:
+            f.write(self.header + self.prg + self.chr)
 
     def byte(self, bank, addr):
         """Byte at a CPU address; `bank` is the 8 KB bank mapped at that address."""
@@ -64,7 +78,7 @@ def emit_rom_c(rom, path):
     with open(path, "w") as f:
         f.write("/* generated from the user's ROM by tools/rom.py - do not commit */\n")
         f.write("#include <stdint.h>\n")
-        for name, data in (("prg_rom", rom.prg), ("chr_rom", rom.chr)):
+        for name, data in (("prg_rom", rom.prg + rom.more), ("chr_rom", rom.chr), ("moved_areas", rom.moved)):
             f.write("const uint8_t %s[%d] = {\n" % (name, len(data)))
             for i in range(0, len(data), 32):
                 f.write(",".join(str(b) for b in data[i:i + 32]) + ",\n")

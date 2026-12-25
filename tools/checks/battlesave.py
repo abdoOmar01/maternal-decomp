@@ -6,6 +6,7 @@ import os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(ROOT)
 O, E = "build/checks", os.path.abspath("build/cmake/maternal.exe")
+SAVER = os.environ.get("SAVED_BY", E)    # another version of the program, for the save
 BEGIN = 700                             # by then the saved game has started
 STATE = 0x2800                          # bytes of RAM and work RAM per frame
 
@@ -27,7 +28,7 @@ def run(name, buttons, frames, *args):
     dump = "%s/bs_%s.bin" % (O, name)
     if os.path.exists(dump):
         os.remove(dump)
-    p = subprocess.run([E, "--headless", "--smooth", "--replay", "%s/bs_%s.txt" % (O, name), "--frames", str(frames), "--ramdump", dump, *args],
+    p = subprocess.run([E if "--load" in args else SAVER, "--headless", "--smooth", "--replay", "%s/bs_%s.txt" % (O, name), "--frames", str(frames), "--ramdump", dump, *args],
                        capture_output=True, text=True)
     d = open(dump, "rb").read()
     return [d[i:i + STATE] for i in range(0, len(d), STATE)], p.stderr
