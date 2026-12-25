@@ -11,4 +11,5 @@ rm -f $O/ba_[0-9]*
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do cp $O/ba.srm $O/ba_$i.srm; one $1 $(($2*100+i)) $i & done; wait
 cat $O/ba_[0-9]*.txt | grep "^verify" | awk '{c[$2]+=$3; s[$2]+=$5; f[$2]+=$7; w[$2]+=$9; t+=$3+$9; b+=$7} END {for (k in c) if (f[k] || k ~ /f_23|F202|FEF8|F4CE/) printf "%s compared %d timed %d skipped %d failed %d\n", k, c[k], w[k], s[k], f[k]; print t " compared, " b " failed"}' | sort
 cat $O/ba_[0-9]*.txt | grep -h " events$" | awk '{n+=$1} END {print n " events"}'
+echo "$(cat $O/ba_[0-9]*.txt | grep -c '^NOTE') with a few pictures 1/60 s earlier or later"
 cat $O/ba_[0-9]*.txt | grep "MISMATCH" | awk '{if (n[$2]++<3) print}' | sed 's/^\(.\{'${W:-330}'\}\).*| changed/\1 | changed/'

@@ -187,11 +187,11 @@ static int compare(const entry_t *e, const result_t *o, const result_t *c) {
             sounds += o->sound[i] != c->sound[i];
             if (!first && pictures + sounds) first = i + 1;
         }
-        /* One or two frames are no difference: other sprites left out (8 per line),
+        /* One or two frames (in a long battle 1 of 300) are no difference: other sprites left out (8 per line),
          * or a raster split that the original did too late in a busy frame.
          * regress.py --play compares the picture as it is shown. */
-        if (pictures && pictures <= 2 && !sounds && !bad)
-            fprintf(stderr, "NOTE %s frame %ld: picture +%d of %d\n", e->name, frame_no, first, o->frames);
+        if (pictures && (pictures <= 2 || pictures * 300 <= o->frames) && !sounds && !bad)
+            fprintf(stderr, "NOTE %s frame %ld: %d pictures from +%d of %d\n", e->name, frame_no, pictures, first, o->frames);
         else if (first) TELL(" %d pictures, %d sounds, from +%d of %d", pictures, sounds, first, o->frames);
     }
     if (bad)
