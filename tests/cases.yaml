@@ -1,0 +1,31 @@
+# Regression cases for tools/regress.py.
+# Each case: replay file, frame count, optional pokes (ADDR=VAL forced every frame).
+# warp: "X Y [ADDR=BYTES...]" starts from a battery save made by tools/warp.py.
+# args: more command line options.
+# play: no = left out of --play, which runs every case smooth: it would be a repetition.
+# Golden logs (tests/golden/<name>.log) hold per-frame RAM hash, cycle count and
+# framebuffer hash; they contain no ROM data.
+cases:
+  - {name: intro, replay: replays/intro.txt, frames: 5600}
+  - {name: random_1, replay: replays/random_1.txt, frames: 24000}
+  - {name: random_2, replay: replays/random_2.txt, frames: 24000}
+  - {name: random_3, replay: replays/random_3.txt, frames: 24000}
+  - {name: random_4, replay: replays/random_4.txt, frames: 24000}
+  # bedroom, lamp battle, doors, sister's room
+  - {name: story, replay: replays/story.txt, frames: 10680}
+  # call Dad, save the game, keep playing
+  - {name: phone_save, replay: replays/phone.txt, frames: 2400, warp: "0AC0 2940 7410=9999"}
+  # the same with 16:9 objects and collision (the framebuffer hash is still the original picture's)
+  - {name: story_wide, replay: replays/story.txt, frames: 10680, args: "--width 428", play: no}
+  # cutscene with raster splits and the final battle, forced by its encounter number
+  - {name: final_battle, replay: replays/mash_a.txt, frames: 5000, pokes: ["48=A2@800-800"],
+     warp: "0AC0 2940 7408=01020304 7443=E703E703 7447=00020002 7454=E703E703 7483=E703E703 7494=E703E703 74C3=E703E703 74D4=E703E703 7503=E703E703 7514=E703E703"}
+  # the default way to play: no sprite limits, no slowdown
+  - {name: story_smooth, play: no, replay: replays/story.txt, frames: 10680, args: "--width 428 --smooth"}
+  - {name: final_battle_smooth, play: no, replay: replays/mash_a.txt, frames: 5000, args: "--width 428 --smooth", pokes: ["48=A2@800-800"],
+     warp: "0AC0 2940 7408=01020304 7443=E703E703 7447=00020002 7454=E703E703 7483=E703E703 7494=E703E703 74C3=E703E703 74D4=E703E703 7503=E703E703 7514=E703E703"}
+  # teleport from one town to the next; the same against a wall
+  - {name: teleport, replay: replays/teleport.txt, frames: 2900, args: "--smooth",
+     warp: "5880 73C0 7408=01020304 7454=E703E703 7494=E703E703 74D4=E703E703 7514=E703E703 7470=FFFFFFFFFFFFFFFF 7458=FFFFFFFF 761D=FF"}
+  - {name: teleport_crash, replay: replays/teleport.txt, frames: 2600, args: "--smooth",
+     warp: "0AC0 2940 7408=01020304 7454=E703E703 7494=E703E703 74D4=E703E703 7514=E703E703 7470=FFFFFFFFFFFFFFFF 7458=FFFFFFFF 761D=FF"}

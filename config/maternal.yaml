@@ -1,0 +1,222 @@
+# Hints for the EarthBound Beginnings disassembler / recompiler.
+# Locations are "bank:addr" (decimal 8 KB bank, hex CPU address). Banks 30 and 31
+# are hard-wired at $C000-$FFFF and written as bank 30.
+
+rom_sha1: 320e027a6a138d73729161a54e182a2ddede75f6
+
+# Extra function entry points that static analysis cannot find.
+entries:
+  - "25:A1F8"   # far call targets found by tools/live.py
+  - "25:A5CC"
+  - "25:A6C1"
+  - "25:A6C2"
+  # sound commands in the tables at 28:800D
+  - "28:8321"
+  - "28:8393"
+  - "28:83A1"
+  - "28:847D"
+  - "28:8484"
+  - "28:84F6"
+  - "28:8509"
+  - "28:8542"
+  - "28:854D"
+  - "28:8559"
+  - "28:85AF"
+  - "28:85E6"
+  - "28:860D"
+  - "28:8610"
+  - "28:861E"
+  - "28:87A9"
+  - "28:87B7"
+  - "28:88BA"
+  - "28:88D4"
+  - "28:88E5"
+  - "28:88EC"
+  - "28:8962"
+  - "28:896C"
+
+# Runtime coverage files (written by `maternal --interp --coverage FILE`).
+coverage:
+  - tests/coverage.txt
+
+# Banks mapped when a function is entered: "bank:addr": [bank at $8000, bank at $A000]
+# (null = leave to the analysis).
+call_banks: {}
+
+# Functions that restore the banks they found, which the dataflow cannot see.
+keeps_banks: []
+
+# Jump tables the pattern matcher misses.
+#   bank: bank holding the table, lo/hi: addresses (hi = lo+1 for word tables)
+#   count: entries, rts: entries are target-1, target_bank: bank of the targets
+# tables the analyzer cannot size by itself; site = the RTS or JMP that uses it
+jump_tables:
+  - {site: "19:A1A3", bank: 19, lo: A1A4, hi: A1A5, count: 6, rts: true}      # command menu
+  - {site: "19:A2BB", bank: 19, lo: A2BC, hi: A2BD, count: 5, rts: true}      # item menu
+  - {site: "20:944C", bank: 20, lo: 944D, hi: 944E, count: 4, rts: true, target_bank: 19}     # saves: load, copy, erase, new
+  - {site: "30:C8AD", bank: 30, lo: C8AE, hi: C8AF, count: 10, rts: true}     # text control codes
+  - {site: "30:E104", bank: 30, lo: E105, hi: E106, count: 46, stride: 4, rts: true}          # object types
+  - {site: "30:E3CB", bank: 30, lo: E3CC, hi: E3CD, count: 9, rts: true}
+
+inline_table_routines: ["30:F2D5"]      # JSR followed by a table of addresses (F2AE is found by itself)
+inline_table_sizes: {"23:ADA7": 13}         # where code follows that is no target of the table
+
+# C functions called before the instruction at bank:address, in recompiled and interpreted code.
+# They do nothing at the original picture width.
+hooks:
+  "30:FA81": hook_sprites_moved     # NMI builds the OAM buffer from the sprite list
+  "30:FD61": hook_sprites_cleared   # sprite buffer cleared directly
+  "30:FCEE": hook_sprites_cleared
+  "25:A344": hook_sprites_covered   # sprites below a window hidden
+  "30:E2EF": hook_sprite_turned     # one character redrawn
+  "30:F790": hook_sprite_taken
+  "30:DE99": hook_objects           # map objects are about to move
+  "30:E20E": hook_visible           # carry = object is close enough to be active
+  "30:CFAC": hook_map_drawn         # the map is drawn from scratch
+  "20:9920": hook_scene_drawn       # a full-screen picture replaces it (final battle, ending)
+  "20:9641": hook_iris              # battle transition: circle closing around the player
+
+names:
+  "30:FF40": reset
+  "30:F79F": nmi
+  "30:FE13": irq
+  "30:FFD0": bank_select
+  "30:CED3": map_bank_19
+  "30:CEDA": map_battle_bank_23
+  "30:CEE1": map_bank_20
+  "30:FFC5": map_sound_banks
+  "30:FDE7": wram_unlock
+  "30:FDED": wram_lock
+  "30:FDF3": far_call
+  "30:FD33": wait_vram_queue
+  "30:FD41": wait_frame
+  "30:FD3A": wait_frames
+  "30:FE4B": read_controllers
+  "30:FCEE": init_memory
+  "30:FD14": init_sound
+
+# RAM variables, address: name or [name, size]; 2 bytes are one number unless
+# marked `bytes`. src/ uses them through gen/vars.h.
+ram_names:
+  "04": min_text_width        # the next typed line gets spaces up to this length
+  "07": sound_bank            # sound engine: bank at $8000
+  "08": tile_animation        # frames left of the background animation
+  "09": [text_source, 3, bytes]      # position of the current message in the text banks
+  "0C": party_facing          # handed from each party member to the next
+  "0D": ignored_direction     # b7: this direction does nothing until the button changes (after doors)
+  "0E": scene                 # event scene to show next
+  "0F": no_touch              # leader does not touch characters
+  "10": tileset1              # tiles 0-63 of the background: 1 KB CHR bank
+  "11": tileset1_row          # its low 2 bits
+  "12": tileset2              # tiles 64-127
+  "13": tileset2_row
+  "14": sector_palette        # palette of the current room; other rooms are not shown
+  "15": current_area
+  "16": filler_chunk          # shown outside the room
+  "17": filler_tileset
+  "18": [camera_x, 2]         # position of the picture in quarter pixels
+  "1A": [camera_y, 2]
+  "1C": map_scroll_x          # the same as a position in the name tables
+  "1D": map_scroll_y
+  "1E": map_name_table
+  "1F": walk_speed            # movement steps per frame - 1
+  "20": room_change           # b6 through a door, b5 start over, b7 stay; low bits direction
+  "21": touched               # object to talk to; b7: its script goes on by itself
+  "22": scripted_move         # direction the leader is made to walk
+  "23": ride                  # vehicle state
+  "25": ride_step
+  "26": [random_seed, 2]
+  "28": this_hero             # character that a script or menu is about
+  "29": this_item             # item, or $C0 | PSI
+  "2A": [amount, 2]           # number that scripts calculate with
+  "2C": box_state             # text box: 0 = closed, 8 = has text, else a question or list was shown
+  "2D": box_lines             # lines typed since the last button press
+  "30": [object_ptr, 2]
+  "32": [script_ptr, 2]
+  "34": script_event          # what started the script: talking, checking, an item...
+  "35": script_pos            # offset from script_ptr
+  "36": heroes                # party members that are not guests
+  "37": list_page             # party member, or first item of the page
+  "3A": [next_x, 2]           # where the current object goes
+  "3C": [next_y, 2]
+  "3E": move_dir              # 0-7 clockwise from up; b7 = stands still
+  "3F": ground                # collision bits, or direction * 8 between two calls
+  "40": [hero_ptr, 2]         # Character that uses an item or PSI
+  "42": item_owner            # whose item it is
+  "43": psi_cost
+  "47": respawn_place
+  "48": encounter
+  "60": [temp, 2]
+  "64": [ptr_a, 2]
+  "68": [ptr_b, 2]
+  "70": text_width            # lines are filled up with spaces to this length
+  "71": text_indent
+  "72": text_end              # command that ended the line; b7 = row of marks
+  "73": message_page          # message number / 256; $7F = go on with the current one
+  "74": [text_ptr, 2]
+  "76": cursor_x              # where to print, in tiles
+  "77": cursor_y
+  "7E": text_length           # tiles printed in this row
+  "80": [menu_ptr, 2]
+  "82": menu_choice
+  "83": menu_buttons          # what the player did: a button, or a direction at the edge
+  "84": [menu_items, 2]       # one byte for each position, 0 = cannot be chosen
+  "86": menu_column
+  "87": menu_row
+  "A0": camera_dir            # direction the picture moves in; b7 = none
+  "D0": [play_time, 3]        # frames played
+  "D3": idle_time             # in 256 frames; the clock stops at 42 (3 minutes)
+  "D5": step_count
+  "D6": menu_by_rows          # which way the cursor looks for the next position in use
+  "D7": [nmi_call, 3]         # JMP instruction run by every NMI, 0 = none
+  "DA": [pressed_latch, 2, bytes]    # buttons pressed since last cleared, per controller
+  "DC": [pressed, 2, bytes]          # buttons newly pressed in this frame
+  "DE": [held, 2, bytes]             # buttons down
+  "E0": motion_frames         # frames left of the current movement
+  "E1": motion_steps          # movement steps done per frame, minus 1
+  "E2": sprite_state          # b7 locked, b6 order swapped, b5 list direction
+  "E3": party_sprites_end     # offset in sprite_list behind the party
+  "E4": oam_shuffle_start     # sprites from here on are reversed every frame
+  "E5": vram_request          # b7: run the queue; low bits: movement that starts with it
+  "E6": vram_index            # position in vram_queue
+  "E7": motion_flags          # b6 follow a path, low bits steps per frame
+  "E8": [motion, 2, bytes]           # camera movement per step (x, y), or path pointer
+  "EA": nmi_state             # b7 NMI running; set to 1 to wait for the next one
+  "EB": irq_active
+  "EC": irq_lines             # scanlines until the first raster interrupt, 0 = none
+  "ED": irq_index
+  "EE": mmc3_select
+  "EF": mmc3_mode
+  "F0": [bank_shadow, 8]      # last value of each MMC3 bank register
+  "F9": box_x                 # first column of the text box
+  "FA": message_high          # number of the message that opens the text box
+  "FB": message_low
+  "FC": scroll_y
+  "FD": scroll_x
+  "FE": ppu_mask
+  "FF": ppu_ctrl
+  "0110": [text_buffer, 144]
+  "0200": [oam_buffer, 256]
+  "0300": [sprite_list, 256]
+  "0400": [vram_queue, 256]
+  "0500": [queue_backup, 32]
+  "0520": [palette, 32]
+  "0540": [other_palette, 32]     # to fade to, or saved
+  "0560": [irq_handlers, 32]
+  "0700": [sound_ram, 256]
+  "078C": music_playing
+  "07EF": typing              # b7 = without sound, b6 = slowly, b0 = every other letter
+  "07F0": noise_request
+  "07F1": sound_request
+  "07F3": sound2_request
+  "07F5": music_request
+  "7400": [save_checksum, 2]  # makes the words of the save slot add up to 0
+  "7402": save_slot           # $B0 | slot
+  "7403": save_magic          # $E9
+  "7404": [saved_x, 2]        # low 6 bits: music
+  "7406": [saved_y, 2]        # low 6 bits: direction
+  "7408": [party, 4]          # character numbers; 6 and 7 are guests
+  "7410": [money, 2]
+  "7600": [event_flags, 32]
+  "7620": [opened, 32]        # presents
+data: []
