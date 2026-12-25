@@ -495,11 +495,35 @@ static void set_fullscreen(int on) {
     SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);
 }
 
+/* With text enlarged to 125 % and so on, Windows would enlarge the finished
+ * picture too, and blur it. SDL has no working setting against that. */
+static void use_real_pixels(void) {
+#ifdef _WIN32
+    HMODULE user = GetModuleHandleA("user32.dll");
+    BOOL (WINAPI *set)(HANDLE) = user ? (BOOL (WINAPI *)(HANDLE))(void *)GetProcAddress(user, "SetProcessDpiAwarenessContext") : NULL;
+    if (!set || !set((HANDLE)-4)) SetProcessDPIAware();     /* -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, from Windows 10 on */
+#endif
+}
+
+/* 96 at 100 % */
+static int screen_dpi(void) {
+#ifdef _WIN32
+    HDC dc = GetDC(NULL);
+    int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+    if (dc) ReleaseDC(NULL, dc);
+    return dpi;
+#else
+    return 96;
+#endif
+}
+
 static void open_window(void) {
     int h = NES_H * settings.scale, w;
     if (settings.aspect_w > 0) w = h * settings.aspect_w / settings.aspect_h;
     else if (settings.aspect_w < 0) w = NES_W * settings.scale;
     else w = h * 16 / 9;
+    w = w * screen_dpi() / 96;
+    h = h * screen_dpi() / 96;
     if (opt_window_w) { w = opt_window_w; h = opt_window_h; }
     choose_width(w, h);
     win = SDL_CreateWindow("EarthBound Beginnings", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
@@ -730,6 +754,7 @@ int main(int argc, char **argv) {
     if (opt_headless) {
         SDL_Init(0);
     } else {
+        use_real_pixels();
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) < 0) {
             fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
             return 1;
