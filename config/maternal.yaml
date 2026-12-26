@@ -66,6 +66,7 @@ inline_table_sizes: {"23:ADA7": 13}         # where code follows that is no targ
 # They do nothing at the original picture width.
 hooks:
   "30:FA81": hook_sprites_moved     # NMI builds the OAM buffer from the sprite list
+  "30:E062": hook_sprites_listed    # the sprite list for the next step is complete
   "30:FD61": hook_sprites_cleared   # sprite buffer cleared directly
   "30:FCEE": hook_sprites_cleared
   "25:A344": hook_sprites_covered   # sprites below a window hidden

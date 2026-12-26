@@ -222,6 +222,7 @@ void list_sprites(void) {
         }
     }
     for (; n < SPRITES; n++) sprites[n].count = 0;
+    hook_sprites_listed();
     lock_save_ram();
 }
 

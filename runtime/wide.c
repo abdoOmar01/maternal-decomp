@@ -189,6 +189,7 @@ typedef struct {
     uint8_t covered;            /* hidden by the game, below a window */
     uint8_t filler;             /* its object is in a sector that is not shown */
     uint8_t area;               /* of its object */
+    uint8_t bank;               /* graphics its object will select when it wakes up, 0 = the present ones */
     uint16_t owner;             /* ROM address of its object, 0 = none */
 } sprite_t;
 #define MAX_SPRITES 1024
@@ -213,7 +214,14 @@ static uint8_t sprite_rd(uint16_t a) {
     return 0;
 }
 
-/* object a list entry belongs to; one that was just switched off still counts */
+/* The objects in the list, as they were when the game made it: half a step
+ * later it already prepares the next one, and wakes and moves objects. */
+#define ENTRIES 32
+typedef struct { uint8_t known, area; uint16_t data, x, y; } owner_t;
+static owner_t owners[ENTRIES];
+
+/* The object of an entry that something else put into the list (scenes, or
+ * after loading a quick save); one that was just switched off still counts. */
 static const uint8_t *entry_owner(int entry) {
     const uint8_t *off = NULL;
     for (int i = 0; i < OBJECT_COUNT; i++) {
@@ -225,29 +233,12 @@ static const uint8_t *entry_owner(int entry) {
     return off;
 }
 
-/* tiles of one entry of the list at $0300 -> number added at s */
-static int build_entry(sprite_t *s, int room, int entry) {
-    const uint8_t *m = &ram[0x300 + entry * 8];
-    int count = m[0] & 0x3F;
-    if (!count) return 0;
-    if (count > room) count = room;
-    /* positions have 9 bits: the object tells the far left from the far right */
-    int walkers = ram[SOUND_BANK] == 27 ? ram[WALKERS] : 0;
-    const uint8_t *o = walkers ? NULL : entry_owner(entry);
-    int near = walkers == 1 ? 0 : walkers == 2 ? 256 : 128, x = m[2] | (m[0] & 0x80) << 1, y = m[3] - ((m[1] & 0x80) << 1);
-    sprite_t t = {.entry = entry};
-    if (o) {
-        chunk_t c;
-        load_chunk(&c, o[5], o[7]);
-        near = (int16_t)((o[4] | o[5] << 8) - ram16(CAMERA_X) - 0x60) / 4;
-        t.owner = o[2] | o[3] << 8;
-        t.area = o[1];
-        t.filler = !c.visible;
-    }
-    x = near + ((x - near + 256) & 511) - 256;
-    uint16_t def = m[6] | m[7] << 8;
+/* the tiles of a picture; `t` has what they have in common -> number added at s */
+static int build_tiles(sprite_t *s, int room, sprite_t t, int count, uint16_t def) {
+    int x = t.x, y = t.y;
     uint16_t p = sprite_rd(def) | sprite_rd(def + 1) << 8;
     uint8_t base = sprite_rd(def + 2), palettes = sprite_rd(def + 3);
+    if (count > room) count = room;
     for (int i = 0; i < count; i++, p += 4) {
         uint8_t attr = sprite_rd(p + 2);
         t.x = x + sprite_rd(p);
@@ -257,6 +248,189 @@ static int build_entry(sprite_t *s, int room, int entry) {
         s[i] = t;
     }
     return count;
+}
+
+static void set_owner(sprite_t *t, uint16_t data, uint8_t area, uint16_t x, uint16_t y) {
+    chunk_t c;
+    load_chunk(&c, x >> 8, y >> 8);
+    t->owner = data;
+    t->area = area;
+    t->filler = !c.visible;
+}
+
+/* tiles of one entry of the list at $0300 -> number added at s */
+static int build_entry(sprite_t *s, int room, int entry) {
+    const uint8_t *m = &ram[0x300 + entry * 8];
+    int count = m[0] & 0x3F;
+    if (!count) return 0;
+    /* positions have 9 bits: the object tells the far left from the far right */
+    int walkers = ram[SOUND_BANK] == 27 ? ram[WALKERS] : 0;
+    owner_t o = owners[entry];
+    if (walkers) o.known = 0;
+    else if (!o.known) {
+        const uint8_t *p = entry_owner(entry);
+        if (p) o = (owner_t){1, p[1], p[2] | p[3] << 8, p[4] | p[5] << 8, p[6] | p[7] << 8};
+    }
+    int near = walkers == 1 ? 0 : walkers == 2 ? 256 : 128, x = m[2] | (m[0] & 0x80) << 1, y = m[3] - ((m[1] & 0x80) << 1);
+    sprite_t t = {.entry = entry};
+    if (o.known) {
+        near = (int16_t)(o.x - ram16(CAMERA_X) - 0x60) / 4;
+        set_owner(&t, o.data, o.area, o.x, o.y);
+    }
+    t.x = near + ((x - near + 256) & 511) - 256;
+    t.y = y;
+    return build_tiles(s, room, t, count, m[6] | m[7] << 8);
+}
+
+/* ---- characters at the upper and lower edge ----
+ * The game shows an object only while it stands in one of the 16 rows of blocks
+ * from the top of the picture on, and finds out before the picture moves: those
+ * who come into view appear a step late, with half of them already inside. (Its
+ * map memory has just these 16 rows, so they can't be active any earlier.)
+ * Until then they are drawn from here, standing where they will wake up. */
+static list_t outside;
+static int outside_x, outside_y;        /* scroll for which their positions are */
+static int8_t speed_x[OBJECT_COUNT], speed_y[OBJECT_COUNT];
+#define IN_GAME 0
+static uint8_t left[OBJECT_COUNT];      /* steps since it walked off, IN_GAME = it has not */
+static uint8_t was_shown[OBJECT_COUNT]; /* its type in the last list, 0 = not in it */
+#define WALKS_OFF 0x26
+
+static int scroll_now_x(void) { return ram[0xFD] | (ram[0xFF] & 1) << 8; }
+
+/* a byte of an area's definitions and scripts */
+static uint8_t area_rd(uint8_t area, uint16_t a) {
+    int bank = area >= 0x2B ? 2 : area >= 0x1A;
+    int extra = area < 64 && moved_areas[area];
+    return prg_rom[(extra ? PRG_BANKS + bank : 16 + bank) * 0x2000 + (a & 0x1FFF)];
+}
+
+static int flag_set(const uint8_t *flags, int n) { return flags[n >> 3] >> (7 - (n & 7)) & 1; }
+
+#define EVENT_FLAGS 0x1600      /* work RAM */
+#define OPENED 0x1620
+#define DIRECTIONS 0xEBED       /* 8 bytes each, [4] = shape of who looks there */
+
+/* some types have their pictures in another bank */
+static uint8_t special_bank(int type) { return type == 0x2B ? 0x72 : type == 0x28 || type == 0x2C ? 0x74 : 0; }
+
+/* What an object looks like when it wakes up, see src/object_types.c -> offset
+ * from its first shape, -1 = nothing */
+static int shape_at_rest(const uint8_t *o) {
+    int type = o[0] & 0x3F;
+    uint16_t data = o[2] | o[3] << 8;
+    if ((type >= 0x14 && type <= 0x17) || (type >= 0x1C && type <= 0x1F) || type == 0x21 || type == 0x27 || type == 0x28
+        || type >= 0x2B) {
+        uint16_t script = data + (o[20] & 0x0F);
+        uint8_t command = area_rd(o[1], script);        /* 5: not there if the flag is set, 6: if it is not */
+        if ((command == 5 || command == 6) && flag_set(wram + EVENT_FLAGS, area_rd(o[1], script + 1)) == (command == 5)) return -1;
+    }
+    if ((type >= 0x10 && type <= 0x17) || type == 0x22 || special_bank(type)) return sprite_rd(DIRECTIONS + (uint8_t)(o[21] << 3) + 4);
+    if (type == 0x20)
+        return flag_set(wram + OPENED, (area_rd(o[1], data + 6) & 0x80) << 1 | area_rd(o[1], data + 7)) ? 4 : 0;
+    if ((type >= 0x18 && type <= 0x1F) || type == 0x21 || (type >= 0x23 && type <= 0x25) || type == 0x27 || type == 0x29
+        || type == 0x2A || type == 0x2D) return 0;
+    return -1;          /* doors */
+}
+
+static void add_outside(const uint8_t *o, int i, int x, int y, uint16_t def) {
+    sprite_t t = {.entry = ENTRIES + i, .bank = special_bank(o[0] & 0x3F)};
+    t.x = (int16_t)(x - ram16(CAMERA_X) - 0x60) / 4;
+    t.y = (int16_t)(y - ram16(CAMERA_Y) - 0xA4) / 4;
+    set_owner(&t, o[2] | o[3] << 8, o[1], x, y);
+    outside.count += build_tiles(outside.s + outside.count, MAX_SPRITES - outside.count, t, o[8] & 0x3F, def);
+}
+
+/* one that sleeps because it is above or below the 16 rows, or in a very wide
+ * picture too far to the side */
+static void add_sleeper(const uint8_t *o, int i) {
+    int x = o[4] | o[5] << 8, y = o[6] | o[7] << 8, side = side_columns() * 0x40, shape;
+    int dx = (int16_t)(x - ram16(CAMERA_X)), dy = (int16_t)(y - ram16(CAMERA_Y));
+    if (dy >= 0 && dy <= 0x3C0 && dx >= -0x40 - side && dx <= 0x440 + side) return;     /* see wide_visible() */
+    if (dy < -0x100 || dy > 0x500 || dx < -0x400 || dx > 0x800 || !(o[8] & 0x3F) || (shape = shape_at_rest(o)) < 0) return;
+    add_outside(o, i, x, y, (o[22] | o[23] << 8) + shape);
+}
+
+/* The coming step leads into another area: its objects are not loaded yet. */
+#define CAMERA_DIR 0xA0
+#define TYPES 0xE105            /* 4 bytes each: handler, tiles, attributes */
+static void add_next_area(void) {
+    if (ram[CAMERA_DIR] & 0x80) return;
+    uint16_t d = DIRECTIONS + (uint8_t)(ram[CAMERA_DIR] << 3);
+    uint16_t x = ram16(CAMERA_X) + 0x200 + (sprite_rd(d) | sprite_rd(d + 1) << 8);
+    uint16_t y = ram16(CAMERA_Y) + 0x1C0 + (sprite_rd(d + 2) | sprite_rd(d + 3) << 8);
+    int pair = y >> 13;
+    uint16_t sector = 0x3800 | (y >> 10 & 7) << 8 | (x >> 8 & 0xFC);
+    uint8_t area = map_rom(pair, sector + 1) & 0x3F;
+    if ((map_rom(pair, sector) & 0x3F) != ram[SECTOR_PALETTE] || area == ram[0x15]) return;
+    uint16_t list = 0x8000 + (area - (area >= 0x2B ? 0x2B : area >= 0x1A ? 0x1A : 0)) * 2;
+    list = area_rd(area, list) | area_rd(area, list + 1) << 8;
+    for (int i = 4; i < OBJECT_COUNT - 4; i++, list += 2) {
+        uint16_t data = area_rd(area, list) | area_rd(area, list + 1) << 8;
+        if (data < 0x100) break;
+        uint8_t o[32] = {area_rd(area, data) & 0x3F, area, data, data >> 8};
+        uint16_t type = TYPES + o[0] * 4;
+        o[4] = area_rd(area, data) & 0xC0;
+        o[5] = area_rd(area, data + 1);
+        o[6] = area_rd(area, data + 2) & 0xC0;
+        o[7] = area_rd(area, data + 3);
+        o[8] = sprite_rd(type + 2);
+        o[20] = sprite_rd(type + 3);
+        o[21] = area_rd(area, data + 2) & 0x3F;
+        o[22] = area_rd(area, data + 4);
+        o[23] = area_rd(area, data + 5);
+        const uint8_t *old = &wram[OBJECTS + i * 32];
+        if (!was_shown[i] || old[2] != o[2] || old[3] != o[3]) add_sleeper(o, i);
+    }
+}
+
+/* the game has made its list for the next step; the picture has not moved yet */
+void hook_sprites_listed(void) {
+    if (suspended) return;
+    memset(owners, 0, sizeof owners);
+    outside.count = 0;
+    outside_x = scroll_now_x();
+    outside_y = ram[0xFC];
+    int n = 1, full = 0;
+    for (int i = (wram[EVENT_FLAGS + 0x1F] & 1) ? 4 : 0; i < OBJECT_COUNT - 4 && !full; i++) {
+        const uint8_t *o = &wram[OBJECTS + i * 32];
+        if (!o[0] || o[0] & 0x80 || !(o[8] & 0x3F)) continue;
+        int slot = o[20] & 0x10 ? 0 : n;
+        owners[slot] = (owner_t){1, o[1], o[2] | o[3] << 8, o[4] | o[5] << 8, o[6] | o[7] << 8};
+        full = slot && ++n == ENTRIES;
+    }
+    for (int i = 0; i < OBJECT_COUNT - 4; i++) {
+        const uint8_t *o = &wram[OBJECTS + i * 32];
+        int shown_before = was_shown[i], x = o[4] | o[5] << 8, y = o[6] | o[7] << 8;
+        was_shown[i] = o[0] & 0x80 ? 0 : o[0];
+        speed_x[i] = speed_y[i] = 0;
+        if (o[0] != 0x80) left[i] = IN_GAME;
+        else if (smooth && (shown_before == WALKS_OFF || left[i])) {
+            /* It walks off two blocks at a time, and the game takes it away as
+             * soon as the next place is outside: let it go on. */
+            if (left[i] == 8) continue;
+            speed_x[i] = o[12];
+            speed_y[i] = o[13];
+            add_outside(o, i, x + left[i] * 64 * speed_x[i], y + left[i] * 64 * speed_y[i], o[14] | o[15] << 8);
+            left[i]++;
+            continue;
+        }
+        if (smooth && i >= 4 && o[0] & 0x80 && o[0] & 0x3F && o[1] == ram[0x15]) add_sleeper(o, i);
+    }
+    if (smooth) add_next_area();
+}
+
+/* they move with the ground */
+static void move_outside(void) {
+    int x = scroll_now_x(), y = ram[0xFC], frames = ram[0xE1] + 1;
+    int dx = ((x - outside_x + 256) & 511) - 256, dy = (y - outside_y + 360) % 240 - 120;
+    outside_x = x;
+    outside_y = y;
+    for (int i = 0; i < outside.count; i++) {
+        sprite_t *s = &outside.s[i];
+        s->x += speed_x[s->entry - ENTRIES] * frames - dx;
+        s->y += speed_y[s->entry - ENTRIES] * frames - dy;
+    }
 }
 
 /* The list matching the game's sprite buffer, to follow a direct change of it. */
@@ -273,7 +447,13 @@ static list_t *latest(void) {
 /* ---- hooks: everything the game does to its sprite buffer ---- */
 /* (a trial run of decomp.c must not change the lists) */
 void hook_sprites_moved(void) { if (!suspended) rebuild = 1; }
-void hook_sprites_cleared(void) { if (!suspended) latest()->count = 0; }
+void hook_sprites_cleared(void) {
+    if (suspended) return;
+    latest()->count = outside.count = 0;
+    memset(owners, 0, sizeof owners);
+    memset(was_shown, 0, sizeof was_shown);
+    memset(left, IN_GAME, sizeof left);
+}
 
 /* a window opens: tiles in its rectangle go away */
 void hook_sprites_covered(void) {
@@ -313,7 +493,9 @@ void wide_nmi_done(void) {
     pending = 1;
     list_t *l = &lists[!shown];
     l->count = 0;
-    for (int e = 0; e < 32; e++) l->count += build_entry(l->s + l->count, MAX_SPRITES - l->count, e);
+    for (int e = 0; e < ENTRIES; e++) l->count += build_entry(l->s + l->count, MAX_SPRITES - l->count, e);
+    move_outside();
+    for (int i = 0; i < outside.count && l->count < MAX_SPRITES; i++) l->s[l->count++] = outside.s[i];
 }
 
 void wide_oam_dma(void) {
@@ -326,26 +508,26 @@ void wide_oam_dma(void) {
 
 /* ---- checks ---- */
 /* --sprite-log: one line per frame with the characters in the picture:
- * frame, world position, area, 1 if not black, then entry:owner:area:x:y:tiles:pixels */
+ * frame, world position, area, 1 if not black, then entry:owner:area:x:y:bottom:pixels */
 FILE *wide_sprite_log;
-static int drawn[32];           /* pixels per list entry */
+static int drawn[ENTRIES + OBJECT_COUNT];           /* pixels per list entry */
 
 static void log_sprites(int wx, int wy, int lit) {
     const list_t *l = &lists[shown];
     fprintf(wide_sprite_log, "%ld %d %d %02X %d", frame_no, wx, wy, ram[0x15], lit);
-    for (int e = 0; e < 32; e++) {
-        int tiles = 0, x = 9999, y = 9999;
+    for (int e = 0; e < ENTRIES + OBJECT_COUNT; e++) {
+        int x = 9999, y = 9999, bottom = -9999;
         const sprite_t *first = NULL;
         for (int i = 0; i < l->count; i++) {
             const sprite_t *s = &l->s[i];
             if (s->entry != e) continue;
             if (!first) first = s;
-            tiles++;
             if (s->x < x) x = s->x;
             if (s->y < y) y = s->y;
+            if (s->y + 8 > bottom) bottom = s->y + 8;
         }
         if (first && drawn[e])
-            fprintf(wide_sprite_log, " %d:%04X:%02X:%d:%d:%d:%d", e, first->owner, first->area, x, y, tiles, drawn[e]);
+            fprintf(wide_sprite_log, " %d:%04X:%02X:%d:%d:%d:%d", e, first->owner, first->area, x, y, bottom, drawn[e]);
     }
     fputc('\n', wide_sprite_log);
 }
@@ -383,7 +565,7 @@ static void check_sprites(const uint8_t *oam) {
     }
     for (int k = 0; k < l->count && n < 64; k++) {
         const sprite_t *s = &l->s[k];
-        if (used[k] || s->covered || s->x < 0 || s->x > 255 || s->y < 1 || s->y >= NES_H) continue;
+        if (used[k] || s->covered || s->entry >= ENTRIES || s->x < 0 || s->x > 255 || s->y < 1 || s->y >= NES_H) continue;
         if (!extra++) snprintf(where + strlen(where), 30, " extra %d,%d", s->x, s->y);
     }
     if (missing || extra) fprintf(stderr, "sprite-check frame %ld: %d missing, %d extra: %s\n", frame_no, missing, extra, where);
@@ -412,7 +594,9 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
             int r = (s->attr & 0x80) ? height - 1 - row : row;
             uint16_t a = height == 16 ? (s->tile & 1) << 12 | (s->tile & 0xFE) << 4 | (r & 8) << 1 | (r & 7)
                                       : (ctrl & 8) << 9 | s->tile << 4 | r;
-            uint8_t lo = chr_ptr[a >> 10][a & 0x3FF], hi = chr_ptr[a >> 10][(a & 0x3FF) + 8];
+            const uint8_t *chr = chr_ptr[a >> 10];
+            if (s->bank && a >> 10 >= 6) chr = chr_rom + (s->bank | (a >> 10 & 1)) * 0x400;
+            uint8_t lo = chr[a & 0x3FF], hi = chr[(a & 0x3FF) + 8];
             for (int b = 0; b < 8; b++) {
                 int x = s->x + b;
                 if (x < -margin || x >= NES_W + margin) continue;
@@ -470,11 +654,13 @@ void hook_scene_drawn(void) { map_live = 0; }
 size_t wide_state(uint8_t *buf, int save) {
     size_t o = 0;
     STATE_FIELD(buf, o, save, map_live);
+    if (!save) memset(owners, 0, sizeof owners), outside.count = 0;     /* until the next step */
     return o;
 }
 
 size_t wide_trial_state(uint8_t *buf, int save) {
-    size_t o = wide_state(buf, save);
+    size_t o = 0;                       /* (the lists: the hooks do nothing in a trial run) */
+    STATE_FIELD(buf, o, save, map_live);
     STATE_FIELD(buf, o, save, owner_block);
     STATE_FIELD(buf, o, save, entering);
     STATE_FIELD(buf, o, save, iris);
