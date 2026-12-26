@@ -771,6 +771,18 @@ static void extend_edges(const ppu_frame_t *f, int margin) {
     }
 }
 
+/* The NES has room for exactly one height of landscape, and the game loads the
+ * next row only when the picture has moved by half a block: until then up to 8
+ * lines at the edge show what has just left at the other one. Those lines come
+ * from the map instead. Windows never reach the outermost ones; while one is
+ * open nothing moves, and the game draws the others in time. */
+#define WINDOW_LINES 0xEC       /* lines until the first raster interrupt, 0 = no window */
+static int line_from_map(int y) {
+    if (iris >= 0) return 0;
+    if (ram[WINDOW_LINES]) return y < 2 || y == NES_H - 1;
+    return y < 16 || y >= NES_H - 16;
+}
+
 void wide_compose(int check) {
     static uint8_t bg[WIDE_MAX * NES_H];
     const ppu_frame_t *f = ppu_frame();
@@ -802,11 +814,12 @@ void wide_compose(int check) {
     uint32_t colors[32];
     ppu_colors(colors);
     if (check && iris < 0) {
-        int bad = 0, y0 = NES_H, y1 = -1, xa = NES_W, xb = -1;
+        int bad = 0, seen = 0, y0 = NES_H, y1 = -1, xa = NES_W, xb = -1;
         for (int y = 0; y < NES_H; y++)
             for (int x = (f->mask & 2) ? 0 : 8; x < NES_W; x++) {
                 if (colors[bg[y * wide_width + x + margin]] == colors[f->bg[y * NES_W + x]]) continue;
                 bad++;
+                seen += !line_from_map(y);
                 if (y < y0) y0 = y;
                 if (y > y1) y1 = y;
                 if (x < xa) xa = x;
@@ -814,18 +827,17 @@ void wide_compose(int check) {
             }
         wide_checked++;
         wide_mismatched += bad != 0;
-        fprintf(stderr, "wide-check frame %ld: %d differ, world %d,%d lines %d-%d cols %d-%d scroll %d,%d x%d cam %04X,%04X\n",
-                frame_no, bad, wx, wy, y0, y1, xa, xb, sx, sy, lines, ram16(CAMERA_X), ram16(CAMERA_Y));
+        fprintf(stderr, "wide-check frame %ld: %d differ, world %d,%d lines %d-%d cols %d-%d scroll %d,%d x%d cam %04X,%04X window %d shown %d\n",
+                frame_no, bad, wx, wy, y0, y1, xa, xb, sx, sy, lines, ram16(CAMERA_X), ram16(CAMERA_Y),
+                ram[WINDOW_LINES] != 0, seen);
     }
     if (check) check_sprites(f->oam);
 
-    /* The centre comes from the real picture, which may show windows. The first
-     * and last lines are drawn late by the original while it scrolls, so they
-     * come from the map; windows never reach them. The 8 leftmost pixels are
-     * blanked by the game. */
+    /* The centre comes from the real picture, which may show windows. The 8
+     * leftmost pixels are blanked by the game. */
     int hidden = (f->mask & 2) ? 0 : 8;
     for (int y = 0; y < NES_H; y++) {
-        if ((y < 2 || y == NES_H - 1) && iris < 0) continue;
+        if (line_from_map(y)) continue;
         memcpy(bg + y * wide_width + margin + hidden, f->bg + y * NES_W + hidden, NES_W - hidden);
     }
     if (iris >= 0) draw_iris(bg, margin, hidden);

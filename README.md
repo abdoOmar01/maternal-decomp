@@ -18,8 +18,8 @@ that ROM to build it. A finished exe contains data from your ROM, so please don'
   both sides, in whatever shape the window has.
 - **Smooth picture.** No limit of 8 sprites per line, so characters don't flicker or lose parts, and busy places
   don't slow down.
-- **No characters popping up at the edges.** The NES shows whoever comes into view at the top or bottom a step too
-  late, which an old TV hid. Here they walk in and out of the picture.
+- **Clean edges.** At the top and bottom the NES shows characters a step too late, and for half a step a strip of
+  old landscape, which an old TV hid. Here everything scrolls in and out of the picture.
 - Full screen, keyboard and gamepad settings, and a quick save.
 
 With `aspect = original` and `smooth = no` in `maternal.ini` you get the exact picture and timing of the NES.

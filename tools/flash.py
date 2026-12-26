@@ -11,6 +11,7 @@ Reported:
   blink     drawn for fewer than 6 frames, starting and ending inside the picture
 With --edges:
   cut       gone or there at once, with part of it above or below the edge and part of it inside
+  ground    landscape that differs from the map, without a window in front of it
   jump      gone or there at once in the middle of the picture (events may do this)
 """
 import argparse
@@ -18,6 +19,7 @@ import collections
 import concurrent.futures
 import os
 import random
+import re
 import subprocess
 import sys
 
@@ -151,10 +153,17 @@ def one(args, d, i, door):
         warp += ["--set", s]
     subprocess.run(warp, check=True)
     p = subprocess.run([args.exe, "--headless", "--frames", str(FRAMES), "--width", str(args.width), "--replay", base + ".txt",
-                        "--sram", base + ".srm", "--sprite-log", base + ".log", "--smooth"] + args.extra.split(), capture_output=True, text=True)
+                        "--sram", base + ".srm", "--sprite-log", base + ".log", "--smooth"] + ["--wide-check"] * args.edges + args.extra.split(), capture_output=True, text=True)
     if p.returncode:
         return door, [("crash", 0, p.stderr[-300:])], 0
-    return (door, *(edges if args.edges else check)(base + ".log", args.width))
+    if not args.edges:
+        return (door, *check(base + ".log", args.width))
+    found, far = edges(base + ".log", args.width)
+    for l in p.stderr.splitlines():
+        m = re.match(r"wide-check frame (\d+): .* window 0 shown ([1-9]\d*)$", l)
+        if m and int(m[1]) >= START:
+            found.append(("ground", int(m[1]), m[2] + " pixels"))
+    return door, found, far
 
 
 def main():
