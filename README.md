@@ -1,4 +1,4 @@
-# EarthBound Beginnings for Windows
+# MOTHER Decompilation
 
 An unofficial decompilation of the NES game EarthBound Beginnings (*Mother*) that runs as a native Windows
 program: true widescreen, no flicker, no slowdown.
