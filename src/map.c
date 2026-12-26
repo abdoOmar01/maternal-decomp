@@ -328,6 +328,8 @@ void draw_map(void) {
         wait_vram_queue();
         vram_queue[queue_row(camera_x & ~0x3F, y, line, below)] = VRAM_END;
         send_vram_queue();
+        ram[0x9B] = row;                        /* for the wide picture */
+        hook_map_row();
         if (--row == 0) break;
         while (vram_request) wait_for_interrupt();
         irq_handlers[2 * row - 2] = 0x25;

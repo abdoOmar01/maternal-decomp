@@ -25,6 +25,7 @@
 int wide_width = NES_W;
 uint32_t wide_fb[WIDE_MAX * NES_H];
 int wide_on_map;
+int wide_no_sprites;
 long wide_checked, wide_mismatched;
 
 /* game variables */
@@ -187,13 +188,18 @@ typedef struct {
     uint8_t tile, attr;
     uint8_t entry;              /* number in the game's list */
     uint8_t covered;            /* hidden by the game, below a window */
+    uint8_t taken;              /* hidden by the game, picked up */
     uint8_t filler;             /* its object is in a sector that is not shown */
     uint8_t area;               /* of its object */
     uint8_t bank;               /* graphics its object will select when it wakes up, 0 = the present ones */
     uint16_t owner;             /* ROM address of its object, 0 = none */
 } sprite_t;
 #define MAX_SPRITES 1024
-typedef struct { int count; sprite_t s[MAX_SPRITES]; } list_t;
+/* The game hides whole tiles below a window, and brings them back only when the
+ * window is gone and the ground is redrawn. Smooth mode knows where the window
+ * is instead: 32 columns (bits) in each row of blocks. */
+#define WINDOW_ROWS (NES_H / 16)
+typedef struct { int count; sprite_t s[MAX_SPRITES]; uint32_t window[WINDOW_ROWS]; } list_t;
 static list_t lists[2];
 static int shown;               /* lists[shown] is what the sprite memory holds */
 static int pending;             /* the other one goes on screen with the next DMA */
@@ -439,6 +445,7 @@ static list_t *latest(void) {
     if (!pending) {
         l->count = lists[shown].count;
         memcpy(l->s, lists[shown].s, l->count * sizeof l->s[0]);
+        memcpy(l->window, lists[shown].window, sizeof l->window);
         pending = 1;
     }
     return l;
@@ -449,13 +456,15 @@ static list_t *latest(void) {
 void hook_sprites_moved(void) { if (!suspended) rebuild = 1; }
 void hook_sprites_cleared(void) {
     if (suspended) return;
-    latest()->count = outside.count = 0;
+    list_t *l = latest();
+    l->count = outside.count = 0;
+    memset(l->window, 0, sizeof l->window);
     memset(owners, 0, sizeof owners);
     memset(was_shown, 0, sizeof was_shown);
     memset(left, IN_GAME, sizeof left);
 }
 
-/* a window opens: tiles in its rectangle go away */
+/* a row of a window is drawn: tiles in its rectangle go away */
 void hook_sprites_covered(void) {
     if (suspended) return;
     int left = ram[0x78], right = ram[0x79], top = ram[0x7C], bottom = ram[0x7D];
@@ -464,6 +473,15 @@ void hook_sprites_covered(void) {
         sprite_t *s = &l->s[i];
         if (s->y - 1 < bottom && s->y + 3 >= top && s->x < right && s->x + 4 >= left) s->covered = 1;
     }
+    for (int column = left / 8; column < (right + 4) / 8 && column < 32; column++)
+        if (top / 16 < WINDOW_ROWS) l->window[top / 16] |= 1u << column;
+}
+
+/* a row of the map is drawn again, $9B = its number from 1 on: no window there now */
+void hook_map_row(void) {
+    if (suspended) return;
+    int row = ram[0x9B] - 1;
+    if (row >= 0 && row < WINDOW_ROWS && (pending ? &lists[!shown] : &lists[shown])->window[row]) latest()->window[row] = 0;
 }
 
 /* a character turns while nothing moves; Y = its entry */
@@ -475,6 +493,7 @@ void hook_sprite_turned(void) {
     for (int i = 0; i < l->count && k < n; i++) {
         if (l->s[i].entry != entry) continue;
         tiles[k].covered = l->s[i].covered;
+        tiles[k].taken = l->s[i].taken;
         l->s[i] = tiles[k++];
     }
 }
@@ -484,7 +503,7 @@ void hook_sprite_taken(void) {
     if (suspended) return;
     list_t *l = latest();
     for (int i = 0; i < l->count; i++)
-        if (l->s[i].entry == 28) l->s[i].covered = 1;
+        if (l->s[i].entry == 28) l->s[i].covered = l->s[i].taken = 1;
 }
 
 void wide_nmi_done(void) {
@@ -493,6 +512,7 @@ void wide_nmi_done(void) {
     pending = 1;
     list_t *l = &lists[!shown];
     l->count = 0;
+    memset(l->window, 0, sizeof l->window);
     for (int e = 0; e < ENTRIES; e++) l->count += build_entry(l->s + l->count, MAX_SPRITES - l->count, e);
     move_outside();
     for (int i = 0; i < outside.count && l->count < MAX_SPRITES; i++) l->s[l->count++] = outside.s[i];
@@ -587,7 +607,7 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
             cursor = (sprite_t){.x = o[3], .y = o[0] + 1, .tile = o[1], .attr = o[2]};
             s = &cursor;
         }
-        if (s->covered || s->x + margin <= -8 || s->x >= NES_W + margin) continue;
+        if ((smooth ? s->taken : s->covered) || s->x + margin <= -8 || s->x >= NES_W + margin) continue;
         for (int row = 0; row < height; row++) {
             int y = s->y + row;
             if (y < 0 || y >= NES_H) continue;
@@ -601,6 +621,7 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
                 int x = s->x + b;
                 if (x < -margin || x >= NES_W + margin) continue;
                 if (s->filler && (x < 0 || x >= NES_W)) continue;
+                if (smooth && i >= 0 && x >= 0 && x < NES_W && l->window[y / 16] >> (x / 8) & 1) continue;
                 int bit = (s->attr & 0x40) ? b : 7 - b;
                 int p = (lo >> bit & 1) | (hi >> bit & 1) << 1;
                 size_t at = (size_t)y * wide_width + x + margin;
@@ -783,6 +804,19 @@ static int line_from_map(int y) {
     return y < 16 || y >= NES_H - 16;
 }
 
+/* Two rows of blocks share the bytes with their palettes: when a window closes,
+ * the row above the one drawn again gets the colours of the map a frame early.
+ * Windows always have palette 3. */
+static void keep_window_colors(uint8_t *bg, int margin) {
+    const list_t *l = &lists[shown];
+    for (int y = 0; y < NES_H; y++) {
+        if (!l->window[y / 16] || line_from_map(y)) continue;
+        uint8_t *line = bg + y * wide_width + margin;
+        for (int x = 0; x < NES_W; x++)
+            if (l->window[y / 16] >> (x / 8) & 1 && line[x]) line[x] |= 3 << 2;
+    }
+}
+
 void wide_compose(int check) {
     static uint8_t bg[WIDE_MAX * NES_H];
     const ppu_frame_t *f = ppu_frame();
@@ -840,6 +874,7 @@ void wide_compose(int check) {
         if (line_from_map(y)) continue;
         memcpy(bg + y * wide_width + margin + hidden, f->bg + y * NES_W + hidden, NES_W - hidden);
     }
+    if (smooth) keep_window_colors(bg, margin);
     if (iris >= 0) draw_iris(bg, margin, hidden);
     int lit = 0;
     for (int i = 0; i < wide_width * NES_H && !lit; i++) lit = (colors[bg[i]] & 0xFFFFFF) != 0;
@@ -850,6 +885,6 @@ void wide_compose(int check) {
         return;
     }
     for (int i = 0; i < wide_width * NES_H; i++) wide_fb[i] = colors[bg[i]];
-    if (f->mask & 0x10) draw_sprites(bg, margin, f->ctrl, f->oam, colors);
+    if (f->mask & 0x10 && !wide_no_sprites) draw_sprites(bg, margin, f->ctrl, f->oam, colors);
     if (wide_sprite_log) log_sprites(wx, wy, lit);
 }

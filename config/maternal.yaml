@@ -75,6 +75,7 @@ hooks:
   "30:DE99": hook_objects           # map objects are about to move
   "30:E20E": hook_visible           # carry = object is close enough to be active
   "30:CFAC": hook_map_drawn         # the map is drawn from scratch
+  "30:D00E": hook_map_row           # ...one row of it is ready to be shown
   "20:9920": hook_scene_drawn       # a full-screen picture replaces it (final battle, ending)
   "20:9641": hook_iris              # battle transition: circle closing around the player
 

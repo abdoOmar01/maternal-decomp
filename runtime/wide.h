@@ -11,6 +11,7 @@
 extern int wide_width;              /* output width, 256 = original picture */
 extern uint32_t wide_fb[WIDE_MAX * NES_H];
 extern int wide_on_map;             /* last frame showed the map */
+extern int wide_no_sprites;             /* --no-sprites */
 extern FILE *wide_sprite_log;       /* see --sprite-log */
 extern long wide_checked, wide_mismatched;
 

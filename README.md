@@ -20,6 +20,8 @@ that ROM to build it. A finished exe contains data from your ROM, so please don'
   don't slow down.
 - **Clean edges.** At the top and bottom the NES shows characters a step too late, and for half a step a strip of
   old landscape, which an old TV hid. Here everything scrolls in and out of the picture.
+- **Windows close cleanly.** The NES brings back whoever was behind a window only after the whole picture is redrawn,
+  with a hole in them until then. Here they return together with the ground.
 - Full screen, keyboard and gamepad settings, and a quick save.
 
 With `aspect = original` and `smooth = no` in `maternal.ini` you get the exact picture and timing of the NES.

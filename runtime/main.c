@@ -28,6 +28,7 @@ static const char *opt_replay, *opt_record, *opt_ramlog, *opt_coverage;
 static long opt_shot_frame = -1;
 static const char *opt_shot_file;
 static int opt_shot_every;
+static long opt_shots_from;
 static int opt_wide_check;
 static FILE *pace_log;                  /* --pace-log: frame, time shown in ms, samples waiting */
 static int opt_smooth = -1;             /* -1: as in maternal.ini; off when headless */
@@ -576,7 +577,7 @@ void frame_complete(void) {
         fprintf(ramlog_f, "%ld %08X %llu %08X\n", frame_no, h, (unsigned long long)cycles, fh);
     }
     if (opt_shot_file && frame_no == opt_shot_frame) save_bmp(opt_shot_file);
-    if (opt_shot_dir && opt_shot_every && frame_no % opt_shot_every == 0) {
+    if (opt_shot_dir && opt_shot_every && frame_no >= opt_shots_from && frame_no % opt_shot_every == 0) {
         char path[512];
         snprintf(path, sizeof path, "%s/frame%06ld.bmp", opt_shot_dir, frame_no);
         save_bmp(path);
@@ -664,6 +665,8 @@ static void usage(void) {
             "  --log-shown         hash the picture as it is shown (wide, no sprite limits) instead\n"
             "  --shot N FILE       save BMP screenshot at frame N\n"
             "  --shots DIR K       save BMP every K frames into DIR\n"
+            "  --no-sprites        leave them out of the smooth or wide map picture\n"
+            "  --shots-from N      ... starting with frame N\n"
             "  --coverage FILE     merge interpreter coverage into FILE on exit\n"
             "  --ramdump FILE      append raw 2KB RAM + 8KB work RAM per frame to FILE\n"
             "  --wav FILE          write audio output to a WAV file\n"
@@ -738,6 +741,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--wide-check")) opt_wide_check = 1;
         else if (!strcmp(a, "--sram")) { NEED(1); opt_sram = argv[++i]; }
         else if (!strcmp(a, "--shot")) { NEED(2); opt_shot_frame = atol(argv[++i]); opt_shot_file = argv[++i]; }
+        else if (!strcmp(a, "--no-sprites")) wide_no_sprites = 1;
+        else if (!strcmp(a, "--shots-from")) { NEED(1); opt_shots_from = atol(argv[++i]); }
         else if (!strcmp(a, "--shots")) { NEED(2); opt_shot_dir = argv[++i]; opt_shot_every = atoi(argv[++i]); }
         else usage();
     }
