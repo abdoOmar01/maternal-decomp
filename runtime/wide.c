@@ -295,6 +295,8 @@ static int build_entry(sprite_t *s, int room, int entry) {
  * map memory has just these 16 rows, so they can't be active any earlier.)
  * Until then they are drawn from here, standing where they will wake up. */
 static list_t outside;
+#define NEIGHBOURS 64           /* at most so many from other areas, numbered after the objects */
+static int neighbours;
 static int outside_x, outside_y;        /* scroll for which their positions are */
 static int8_t speed_x[OBJECT_COUNT], speed_y[OBJECT_COUNT];
 #define IN_GAME 0
@@ -357,18 +359,23 @@ static void add_sleeper(const uint8_t *o, int i) {
     add_outside(o, i, x, y, (o[22] | o[23] << 8) + shape);
 }
 
-/* The coming step leads into another area: its objects are not loaded yet. */
+/* ---- characters of the areas around ----
+ * The game loads the objects of an area when the leader enters it. The picture
+ * shows places of other areas long before, above all a wide one: until then
+ * their characters stand where they will be. */
 #define CAMERA_DIR 0xA0
+#define CURRENT_AREA 0x15
 #define TYPES 0xE105            /* 4 bytes each: handler, tiles, attributes */
-static void add_next_area(void) {
-    if (ram[CAMERA_DIR] & 0x80) return;
-    uint16_t d = DIRECTIONS + (uint8_t)(ram[CAMERA_DIR] << 3);
-    uint16_t x = ram16(CAMERA_X) + 0x200 + (sprite_rd(d) | sprite_rd(d + 1) << 8);
-    uint16_t y = ram16(CAMERA_Y) + 0x1C0 + (sprite_rd(d + 2) | sprite_rd(d + 3) << 8);
+
+/* the area at x, y, -1 = not shown */
+static int shown_area(uint16_t x, uint16_t y) {
     int pair = y >> 13;
     uint16_t sector = 0x3800 | (y >> 10 & 7) << 8 | (x >> 8 & 0xFC);
-    uint8_t area = map_rom(pair, sector + 1) & 0x3F;
-    if ((map_rom(pair, sector) & 0x3F) != ram[SECTOR_PALETTE] || area == ram[0x15]) return;
+    if ((map_rom(pair, sector) & 0x3F) != ram[SECTOR_PALETTE]) return -1;
+    return map_rom(pair, sector + 1) & 0x3F;
+}
+
+static void add_area(uint8_t area) {
     uint16_t list = 0x8000 + (area - (area >= 0x2B ? 0x2B : area >= 0x1A ? 0x1A : 0)) * 2;
     list = area_rd(area, list) | area_rd(area, list + 1) << 8;
     for (int i = 4; i < OBJECT_COUNT - 4; i++, list += 2) {
@@ -386,8 +393,29 @@ static void add_next_area(void) {
         o[22] = area_rd(area, data + 4);
         o[23] = area_rd(area, data + 5);
         const uint8_t *old = &wram[OBJECTS + i * 32];
-        if (!was_shown[i] || old[2] != o[2] || old[3] != o[3]) add_sleeper(o, i);
+        if (old[1] == area && old[2] == o[2] && old[3] == o[3]) continue;       /* the game has it */
+        int x = o[4] | o[5] << 8, y = o[6] | o[7] << 8, shape;
+        int dx = (int16_t)(x - ram16(CAMERA_X)), dy = (int16_t)(y - ram16(CAMERA_Y));
+        if (dy < -0x100 || dy > 0x500 || dx < -0x400 || dx > 0x800 || shown_area(x, y) != area) continue;
+        if (!(o[8] & 0x3F) || (shape = shape_at_rest(o)) < 0 || neighbours == NEIGHBOURS) continue;
+        add_outside(o, OBJECT_COUNT + neighbours++, x, y, (o[22] | o[23] << 8) + shape);
     }
+}
+
+/* every area with a sector (0x400 x 0x400) in or next to the picture */
+static void add_areas_around(void) {
+    int side = (wide_width - NES_W) / 2 * 4 + 0x80;
+    int x0 = ram16(CAMERA_X) - side, x1 = ram16(CAMERA_X) + NES_W * 4 + side;
+    int y0 = ram16(CAMERA_Y) - 0x100, y1 = ram16(CAMERA_Y) + 0x500;
+    uint64_t done = 0;
+    neighbours = 0;
+    for (int y = y0 >> 10; y <= y1 >> 10; y++)
+        for (int x = x0 >> 10; x <= x1 >> 10; x++) {
+            int area = shown_area(x << 10, y << 10);
+            if (area < 0 || done >> area & 1) continue;
+            done |= (uint64_t)1 << area;
+            add_area(area);
+        }
 }
 
 /* the game has made its list for the next step; the picture has not moved yet */
@@ -423,7 +451,7 @@ void hook_sprites_listed(void) {
         }
         if (smooth && i >= 4 && o[0] & 0x80 && o[0] & 0x3F && o[1] == ram[0x15]) add_sleeper(o, i);
     }
-    if (smooth) add_next_area();
+    if (smooth) add_areas_around();
 }
 
 /* they move with the ground */
@@ -432,10 +460,11 @@ static void move_outside(void) {
     int dx = ((x - outside_x + 256) & 511) - 256, dy = (y - outside_y + 360) % 240 - 120;
     outside_x = x;
     outside_y = y;
-    for (int i = 0; i < outside.count; i++) {
-        sprite_t *s = &outside.s[i];
-        s->x += speed_x[s->entry - ENTRIES] * frames - dx;
-        s->y += speed_y[s->entry - ENTRIES] * frames - dy;
+    for (int k = 0; k < outside.count; k++) {
+        sprite_t *s = &outside.s[k];
+        int i = s->entry - ENTRIES;
+        s->x += (i < OBJECT_COUNT ? speed_x[i] * frames : 0) - dx;
+        s->y += (i < OBJECT_COUNT ? speed_y[i] * frames : 0) - dy;
     }
 }
 
@@ -530,12 +559,12 @@ void wide_oam_dma(void) {
 /* --sprite-log: one line per frame with the characters in the picture:
  * frame, world position, area, 1 if not black, then entry:owner:area:x:y:bottom:pixels */
 FILE *wide_sprite_log;
-static int drawn[ENTRIES + OBJECT_COUNT];           /* pixels per list entry */
+static int drawn[ENTRIES + OBJECT_COUNT + NEIGHBOURS];           /* pixels per list entry */
 
 static void log_sprites(int wx, int wy, int lit) {
     const list_t *l = &lists[shown];
     fprintf(wide_sprite_log, "%ld %d %d %02X %d", frame_no, wx, wy, ram[0x15], lit);
-    for (int e = 0; e < ENTRIES + OBJECT_COUNT; e++) {
+    for (int e = 0; e < ENTRIES + OBJECT_COUNT + NEIGHBOURS; e++) {
         int x = 9999, y = 9999, bottom = -9999;
         const sprite_t *first = NULL;
         for (int i = 0; i < l->count; i++) {
@@ -591,6 +620,14 @@ static void check_sprites(const uint8_t *oam) {
     if (missing || extra) fprintf(stderr, "sprite-check frame %ld: %d missing, %d extra: %s\n", frame_no, missing, extra, where);
 }
 
+/* Each area has its own pictures of characters, and the game loads those of the
+ * area where the leader is. -> bank for characters of another one, 0 = as loaded */
+#define AREA_SPRITES 0xD634
+static uint8_t picture_bank(const sprite_t *s) {
+    if (s->bank || !s->owner || s->area >= 64 || s->area == ram[CURRENT_AREA]) return s->bank;
+    return sprite_rd(AREA_SPRITES + s->area);
+}
+
 /* bg = background as palette indexes, for sprites that go behind it */
 static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint8_t *oam, const uint32_t *colors) {
     static uint8_t taken[WIDE_MAX * NES_H];
@@ -608,6 +645,7 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
             s = &cursor;
         }
         if ((smooth ? s->taken : s->covered) || s->x + margin <= -8 || s->x >= NES_W + margin) continue;
+        uint8_t bank = picture_bank(s);
         for (int row = 0; row < height; row++) {
             int y = s->y + row;
             if (y < 0 || y >= NES_H) continue;
@@ -615,7 +653,7 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
             uint16_t a = height == 16 ? (s->tile & 1) << 12 | (s->tile & 0xFE) << 4 | (r & 8) << 1 | (r & 7)
                                       : (ctrl & 8) << 9 | s->tile << 4 | r;
             const uint8_t *chr = chr_ptr[a >> 10];
-            if (s->bank && a >> 10 >= 6) chr = chr_rom + (s->bank | (a >> 10 & 1)) * 0x400;
+            if (bank && a >> 10 >= 6) chr = chr_rom + ((bank & 0xFE) | (a >> 10 & 1)) * 0x400;
             uint8_t lo = chr[a & 0x3FF], hi = chr[(a & 0x3FF) + 8];
             for (int b = 0; b < 8; b++) {
                 int x = s->x + b;
