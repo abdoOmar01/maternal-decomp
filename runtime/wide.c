@@ -681,7 +681,7 @@ static void draw_sprites(const uint8_t *bg, int margin, uint8_t ctrl, const uint
 static int iris = -1;           /* steps done, -1 = no transition */
 
 void hook_iris(void) {
-    if (wide_width == NES_W) return;
+    if (wide_width == NES_W && !smooth) return;
     iris = 0;
     ram[IRIS_STEP] = 0;         /* the game is about to do this too */
 }
@@ -743,6 +743,31 @@ static int main_scroll(const ppu_frame_t *f, int *sx, int *sy) {
     }
     for (int y = 0; y < NES_H; y++) count += f->line_x[y] == *sx && f->line_y[y] == *sy;
     return count;
+}
+
+/* When much is sent to the PPU at once, as in the wipe before a battle, the NMI
+ * handler sets the scroll too late: the first line shows some other row, a
+ * different one in each frame. A TV hid that; smooth mode draws it again. */
+#define LATE_LINES 8
+static uint8_t late[LATE_LINES][NES_W];
+static int repair_late_lines(const ppu_frame_t *f, int sx, int sy) {
+    int n = 0;
+    if (!smooth || !(f->mask & 0x08)) return 0;
+    while (n < LATE_LINES && (f->line_x[n] != sx || f->line_y[n] != sy)) n++;
+    if (n == LATE_LINES) return 0;      /* another part of the picture, not a late start */
+    for (int y = 0; y < n; y++) ppu_background(sx, (sy + y) % 480, late[y]);
+    return n;
+}
+
+/* the same for a fixed picture, which is already in wide_fb */
+static void show_late_lines(const ppu_frame_t *f, int margin) {
+    int sx, sy;
+    main_scroll(f, &sx, &sy);
+    int n = repair_late_lines(f, sx, sy);
+    uint32_t colors[32];
+    ppu_colors(colors);
+    for (int y = 0; y < n; y++)
+        for (int x = margin || f->mask & 2 ? 0 : 8; x < NES_W; x++) wide_fb[y * wide_width + margin + x] = colors[late[y][x]];
 }
 
 /* World pixel at the top left corner, from the scroll the PPU really used:
@@ -865,8 +890,10 @@ void wide_compose(int check) {
         for (int y = 0; y < NES_H; y++)
             memcpy(wide_fb + y * wide_width + margin, framebuffer + y * NES_W, NES_W * 4);
         if (chr_ptr[0] == chr_rom + LANDSCAPE_CHR * 0x400 && f->line_y[200] >= NES_H) extend_landscape(f, margin);
-        else if (margin) {
+        else if (!margin) show_late_lines(f, 0);
+        else {
             uncover_edge(f, margin);
+            show_late_lines(f, margin);
             extend_edges(f, margin);
             if (ram[SOUND_BANK] == 27 && ram[WALKERS] && f->mask & 0x10) {      /* beyond the old edges too */
                 uint32_t colors[32];
@@ -907,10 +934,11 @@ void wide_compose(int check) {
 
     /* The centre comes from the real picture, which may show windows. The 8
      * leftmost pixels are blanked by the game. */
-    int hidden = (f->mask & 2) ? 0 : 8;
+    int hidden = (f->mask & 2) ? 0 : 8, repaired = repair_late_lines(f, sx, sy);
     for (int y = 0; y < NES_H; y++) {
         if (line_from_map(y)) continue;
-        memcpy(bg + y * wide_width + margin + hidden, f->bg + y * NES_W + hidden, NES_W - hidden);
+        const uint8_t *line = y < repaired ? late[y] : f->bg + y * NES_W;
+        memcpy(bg + y * wide_width + margin + hidden, line + hidden, NES_W - hidden);
     }
     if (smooth) keep_window_colors(bg, margin);
     if (iris >= 0) draw_iris(bg, margin, hidden);

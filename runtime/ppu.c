@@ -127,6 +127,36 @@ static void inc_y(void) {
     v = (v & ~0x03E0) | (y << 5);
 }
 
+/* the background from VRAM address lv on, as palette indexes (0-15), 0 = transparent */
+static void fetch_line(uint16_t lv, int fine, uint8_t bgpix[NES_W + 16]) {
+    uint16_t pt = (ctrl & 0x10) ? 0x1000 : 0;
+    int fy = (lv >> 12) & 7;
+    for (int i = 0; i < 33; i++) {
+        uint8_t tile = *nt(lv & 0x0FFF);
+        uint8_t at = *nt(0x03C0 | (lv & 0x0C00) | ((lv >> 4) & 0x38) | ((lv >> 2) & 0x07));
+        int sh = ((lv >> 4) & 4) | (lv & 2);
+        uint8_t pa = (at >> sh) & 3;
+        uint8_t lo = chr(pt + tile * 16 + fy);
+        uint8_t hi = chr(pt + tile * 16 + fy + 8);
+        for (int b = 0; b < 8; b++) {
+            int x = i * 8 + b - fine;
+            if (x < 0) continue;
+            uint8_t p = ((lo >> (7 - b)) & 1) | (((hi >> (7 - b)) & 1) << 1);
+            bgpix[x] = p ? (pa << 2) | p : 0;
+        }
+        /* coarse x increment */
+        if ((lv & 0x1F) == 31) { lv &= ~0x1F; lv ^= 0x0400; }
+        else lv++;
+    }
+}
+
+void ppu_background(int x, int y, uint8_t out[NES_W]) {
+    uint8_t bgpix[NES_W + 16];
+    int row = y % 240;
+    fetch_line((row & 7) << 12 | (y >= 240) << 11 | (x & 0x100) << 2 | (row >> 3) << 5 | (x >> 3 & 0x1F), x & 7, bgpix);
+    memcpy(out, bgpix, NES_W);
+}
+
 static void render_line(int line) {
     uint8_t bgpix[NES_W + 16];   /* palette index (0-15), 0 = transparent */
     uint32_t *out = framebuffer + line * NES_W;
@@ -149,26 +179,7 @@ static void render_line(int line) {
     /* ---- background ---- */
     memset(bgpix, 0, sizeof bgpix);
     if (mask & 0x08) {
-        uint16_t lv = v;
-        uint16_t pt = (ctrl & 0x10) ? 0x1000 : 0;
-        int fy = (lv >> 12) & 7;
-        for (int i = 0; i < 33; i++) {
-            uint8_t tile = *nt(lv & 0x0FFF);
-            uint8_t at = *nt(0x03C0 | (lv & 0x0C00) | ((lv >> 4) & 0x38) | ((lv >> 2) & 0x07));
-            int sh = ((lv >> 4) & 4) | (lv & 2);
-            uint8_t pa = (at >> sh) & 3;
-            uint8_t lo = chr(pt + tile * 16 + fy);
-            uint8_t hi = chr(pt + tile * 16 + fy + 8);
-            for (int b = 0; b < 8; b++) {
-                int x = i * 8 + b - fine_x;
-                if (x < 0) continue;
-                uint8_t p = ((lo >> (7 - b)) & 1) | (((hi >> (7 - b)) & 1) << 1);
-                bgpix[x] = p ? (pa << 2) | p : 0;
-            }
-            /* coarse x increment */
-            if ((lv & 0x1F) == 31) { lv &= ~0x1F; lv ^= 0x0400; }
-            else lv++;
-        }
+        fetch_line(v, fine_x, bgpix);
         memcpy(frame.bg + line * NES_W, bgpix, NES_W);
         memcpy(frame.beyond[line], bgpix + NES_W, 8);
         if (!(mask & 0x02)) memset(bgpix, 0, 8);

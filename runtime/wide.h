@@ -33,5 +33,6 @@ typedef struct {
 } ppu_frame_t;
 const ppu_frame_t *ppu_frame(void);
 void ppu_colors(uint32_t out[32]);
+void ppu_background(int x, int y, uint8_t out[NES_W]);  /* a line of the background as it is now, for this scroll */
 
 #endif
