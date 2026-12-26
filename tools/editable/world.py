@@ -18,7 +18,6 @@ from collections import Counter
 from . import pictures, tiled
 from .common import Mistake, records, scalar, write
 
-HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COLUMNS, FIRST_ROW, ROWS = 256, 32, 224     # the first 32 rows are not part of the world: other data is there
 TILESETS, CHUNKS, BLOCKS, PALETTES = 32, 64, 128, 32
 PALETTE_BANK, PALETTE_AT, GROUND_AT = 20, 0x9000, 0x8000
@@ -65,9 +64,7 @@ class Artist:
 
     def __init__(self, img):
         self.img, self.Image = img, pictures.pillow()
-        text = open(os.path.join(HERE, "runtime", "ppu.c"), encoding="utf-8").read()
-        table = re.search(r"nes_rgb\[64\] = \{(.*?)\};", text, re.S)[1]
-        self.rgb = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]+)", table)]
+        self.rgb = pictures.system_colours()
         self.blocks = {}
         self.values = img.read(24, 0x9E00, 64)      # values that scripts change, as in a new game
 
@@ -79,8 +76,7 @@ class Artist:
             c = 0x0F
         if c & 0x80:
             c = self.values[c & 0x3F]
-        n = self.rgb[c & 0x3F]
-        return n >> 16 & 255, n >> 8 & 255, n & 255
+        return self.rgb[c & 0x3F]
 
     def block(self, tileset, number, palette, colours):
         key = tileset, number, palette, colours

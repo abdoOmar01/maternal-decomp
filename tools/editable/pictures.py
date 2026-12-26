@@ -1,8 +1,10 @@
 """graphics/NNN.png: the tiles of the picture ROM, 64 in each file, as pictures with 4 colours."""
 import os
+import re
 
 from .common import Mistake
 
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BANKS = 128                     # of 1 KB; the other half of the picture ROM holds the messages
 SHADES = (0, 0, 0, 90, 90, 90, 170, 170, 170, 255, 255, 255)
 WIDTH, HEIGHT = 128, 32
@@ -18,6 +20,13 @@ def pillow():
 
 def name(bank):
     return "graphics/%03d.png" % bank
+
+
+def system_colours():
+    """-> the 64 colours of the NES as (red, green, blue), the same that the game shows"""
+    with open(os.path.join(HERE, "runtime", "ppu.c"), encoding="utf-8") as f:
+        table = re.search(r"nes_rgb\[64\] = \{(.*?)\};", f.read(), re.S)[1]
+    return [tuple(bytes.fromhex(x)) for x in re.findall(r"0x([0-9A-Fa-f]{6})", table)]
 
 
 def tile(chr_, bank, n):

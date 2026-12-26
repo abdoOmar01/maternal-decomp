@@ -52,6 +52,7 @@ cmake --build build/cmake
 ```
 
 The game is `build/cmake/maternal.exe`. It is a single file that needs nothing else.
+Its icon, the globe of the title screen, also comes from your ROM.
 
 ## Playing
 

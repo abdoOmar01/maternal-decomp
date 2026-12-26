@@ -51,9 +51,24 @@ add_executable(maternal
   ${GEN_SOURCES} ${ROM_DATA})
 
 target_include_directories(maternal PRIVATE runtime ${GEN} ${SDL2_INCLUDE_DIRS})
-target_compile_options(maternal PRIVATE -Wall -Wno-unused-label -Wno-unused-parameter)
+target_compile_options(maternal PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wno-unused-label;-Wno-unused-parameter>")
 # generated code has very large functions; -O1 keeps compile time sane
 set_source_files_properties(${GEN_SOURCES} ${ROM_DATA} PROPERTIES COMPILE_OPTIONS "-O1")
+
+# the globe of the title screen as the icon
+if(WIN32)
+  set(ICON "${CMAKE_BINARY_DIR}/maternal.ico")
+  add_custom_command(
+    OUTPUT ${ICON}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/icon.py ${ICON} ${ROM}
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/icon.py ${CMAKE_SOURCE_DIR}/tools/rom.py ${CMAKE_SOURCE_DIR}/tools/editable/pictures.py
+            ${CMAKE_SOURCE_DIR}/runtime/ppu.c ${ROM}
+    COMMENT "Drawing the icon"
+    VERBATIM)
+  target_sources(maternal PRIVATE runtime/maternal.rc)
+  target_include_directories(maternal PRIVATE ${CMAKE_BINARY_DIR})
+  set_source_files_properties(runtime/maternal.rc PROPERTIES OBJECT_DEPENDS ${ICON})
+endif()
 
 option(STATIC_SDL "Link SDL2 statically" ON)
 if(STATIC_SDL)
