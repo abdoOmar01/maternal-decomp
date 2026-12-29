@@ -38,10 +38,20 @@ set(ASSETS "${CMAKE_SOURCE_DIR}/assets" CACHE PATH "Folder with the unpacked dat
 file(GLOB_RECURSE ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*)
 file(GLOB ASSET_TOOLS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/editable/*.py)
 set(ROM_DATA "${CMAKE_BINARY_DIR}/rom_data.c")
+# -DLANGUAGE=ar: the Arabic version, with the texts of translation/ar (tools/editable/arabic.py)
+set(LANGUAGE "en" CACHE STRING "en or ar")
+if(LANGUAGE STREQUAL "ar")
+  set(TRANSLATION "${CMAKE_SOURCE_DIR}/translation/ar" CACHE PATH "Folder with the Arabic texts")
+  file(GLOB TRANSLATION_FILES CONFIGURE_DEPENDS ${TRANSLATION}/*.txt ${TRANSLATION}/*.yaml)
+  file(GLOB ARABIC_PICTURES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/arabic_*.txt)
+  list(APPEND TRANSLATION_FILES ${ARABIC_PICTURES})
+elseif(NOT LANGUAGE STREQUAL "en")
+  message(FATAL_ERROR "LANGUAGE must be en or ar")
+endif()
 add_custom_command(
   OUTPUT ${ROM_DATA}
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/assets.py build ${ROM_DATA} ${ROM} ${ASSETS}
-  DEPENDS ${ASSET_FILES} ${ASSET_TOOLS} ${CMAKE_SOURCE_DIR}/tools/assets.py ${CMAKE_SOURCE_DIR}/tools/rom.py ${ROM}
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/assets.py build ${ROM_DATA} ${ROM} ${ASSETS} ${TRANSLATION}
+  DEPENDS ${ASSET_FILES} ${TRANSLATION_FILES} ${ASSET_TOOLS} ${CMAKE_SOURCE_DIR}/tools/assets.py ${CMAKE_SOURCE_DIR}/tools/rom.py ${ROM}
   COMMENT "Packing the game's data"
   VERBATIM)
 
@@ -68,6 +78,10 @@ if(WIN32)
   target_sources(maternal PRIVATE runtime/maternal.rc)
   target_include_directories(maternal PRIVATE ${CMAKE_BINARY_DIR})
   set_source_files_properties(runtime/maternal.rc PROPERTIES OBJECT_DEPENDS ${ICON})
+endif()
+
+if(LANGUAGE STREQUAL "ar")
+  set_target_properties(maternal PROPERTIES OUTPUT_NAME maternal-ar)
 endif()
 
 option(STATIC_SDL "Link SDL2 statically" ON)

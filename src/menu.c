@@ -12,6 +12,8 @@
 #define SOUND_CHOICE 0x05
 #define SOUND_MOVE 0x0D
 
+u8 menu_digits;
+
 static u8 menu(int field) { return rd(menu_ptr + field); }
 
 /* In the menu at $xx0E the second column is one tile further right. */
@@ -19,14 +21,20 @@ static u8 column_step(void) {
     return (menu_ptr & 0xFF) == 0x0E && menu_column == 1 ? 2 : menu(MENU_STEP_X);
 }
 
+/* from the side where the text begins */
+static u8 cursor_column(void) {
+    u8 column = arabic && menu_digits ? menu_digits - 1 - menu_column : menu_column;
+    return column_step() * column + cursor_x;
+}
+
 static void show_cursor(void) {
     CURSOR_SPRITE.tile = menu(MENU_CURSOR);
-    CURSOR_SPRITE.x = (column_step() * menu_column + cursor_x) * 8;
+    CURSOR_SPRITE.x = text_pixel(cursor_column() * 8);
     CURSOR_SPRITE.y = (menu(MENU_STEP_Y) * menu_row + cursor_y) * 8 + 7;
 }
 
 /* -> buttons, or a held direction after a while */
-static u8 wait_input(u8 *time) {
+static u8 wait_buttons(u8 *time) {
     for (;;) {
         pressed_latch[0] = 0;
         for (u8 i = *time; i; i--) {
@@ -41,6 +49,13 @@ static u8 wait_input(u8 *time) {
         }
         *time = BLINK_TIME;
     }
+}
+
+/* RIGHT = back in a row that begins at the right */
+static u8 wait_input(u8 *time) {
+    u8 input = wait_buttons(time);
+    if (!arabic || menu_digits) return input;
+    return (input & ~(LEFT | RIGHT)) | (input & LEFT ? RIGHT : 0) | (input & RIGHT ? LEFT : 0);
 }
 
 /* Behind the position the cursor came from there is a gap. Look for the next
@@ -86,7 +101,7 @@ static int move_cursor(int dx, int dy) {
 void menu_again(void) {
     wait_vram_queue();
     u8 time = BLINK_TIME;
-    CURSOR_SPRITE.attr = 0;
+    CURSOR_SPRITE.attr = text_flip();
     for (;;) {
         show_cursor();
         u8 input = wait_input(&time);
@@ -153,7 +168,7 @@ void menu_with(u16 menu_address, u16 items) {
 void menu_at(u16 menu_address) { menu_with(menu_address, rd16(menu_address + MENU_ITEMS)); }
 
 void mark_choice(u8 tile) {
-    cursor_x += column_step() * menu_column;
+    cursor_x = cursor_column();
     cursor_y += menu(MENU_STEP_Y) * menu_row;
     put_tile(tile);
 }

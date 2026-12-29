@@ -273,7 +273,7 @@ static void find_data_dir(void) {
         snprintf(data_dir, sizeof data_dir, "%s", dir);
         SDL_free(dir);
     }
-    snprintf(quick_save_path, sizeof quick_save_path, "%smaternal.state", data_dir);
+    snprintf(quick_save_path, sizeof quick_save_path, "%smaternal%s.state", data_dir, arabic ? "-ar" : "");
 }
 static uint8_t sram_saved[sizeof wram];   /* what the file holds, or gets now */
 
@@ -329,7 +329,7 @@ static void sram_flush(int wait) {
 static void sram_load(void) {
     memset(wram, 0, sizeof wram);
     if (opt_sram) snprintf(sram_path, sizeof sram_path, "%s", opt_sram);
-    else if (!opt_headless) snprintf(sram_path, sizeof sram_path, "%smaternal.srm", data_dir);
+    else if (!opt_headless) snprintf(sram_path, sizeof sram_path, "%smaternal%s.srm", data_dir, arabic ? "-ar" : "");
     if (!sram_path[0]) return;
     FILE *f = fopen(sram_path, "rb");
     if (f) {
@@ -747,6 +747,10 @@ int main(int argc, char **argv) {
         else usage();
     }
 
+    if (arabic && (force_interp || run_mode != RUN_C)) {
+        fprintf(stderr, "the original code cannot print Arabic, only the C version can\n");
+        return 1;
+    }
     if ((force_interp || run_mode != RUN_C) && memchr(moved_areas, 1, sizeof moved_areas)) {
         fprintf(stderr, "the edited scripts are too long for the original code, only the C version can use them\n");
         return 1;

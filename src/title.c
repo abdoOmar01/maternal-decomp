@@ -57,7 +57,9 @@ static void print_lines(u16 text) {
 }
 
 static void show_picture_text(u16 text) {
+    text_kind = TEXT_PICTURE;
     print_lines(text);
+    text_kind = TEXT;
     fade_in();
 }
 
@@ -150,7 +152,9 @@ static void show_keys(void) {
         cursor_x = 8;
         cursor_y = 14 + 2 * row;
         set_text(KEYS + 16 * row);
+        text_kind = TEXT_KEYS;
         print_line_with_marks();
+        text_kind = TEXT;
     }
     print_window(KEYS_END);
 }
@@ -166,10 +170,11 @@ static void show_naming_screen(void) {
     fade_in();
 }
 
-/* The shape of the first character is followed by those of the others. */
+/* The shape of the first character is followed by those of the others. It is
+ * 16 pixels wide and stands 16 to the right of x. */
 static void show_character(int sprite, u8 x, u8 y, u16 shape) {
     wait_vram_queue();
-    sprites[sprite] = (Sprite){.count = 4, .flags = y & 0x80 ? SPRITE_Y8 : 0, .x = x, .y = y, .shape = shape};
+    sprites[sprite] = (Sprite){.count = 4, .flags = y & 0x80 ? SPRITE_Y8 : 0, .x = arabic ? 208 - x : x, .y = y, .shape = shape};
     vram_request = 1;
 }
 
@@ -190,7 +195,7 @@ static void ask_for_name(void) {
 static void show_typed(void) {
     u8 old_x = cursor_x, old_y = cursor_y, left = 15 - last_letter / 2;
     wait_frame();
-    oam[1] = (OamSprite){.y = 0x59, .tile = 1, .attr = 0, .x = (left + typing_at) * 8};
+    oam[1] = (OamSprite){.y = 0x59, .tile = 1, .attr = 0, .x = text_pixel((left + typing_at) * 8)};
     cursor_x = left;
     cursor_y = 10;
     set_text(0x580);

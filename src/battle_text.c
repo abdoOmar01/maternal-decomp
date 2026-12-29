@@ -104,6 +104,27 @@ static void put_in_names(void) {
     u8 from = 0, to = 0;
     for (u8 c;;) {
         c = text_buffer[from++];
+        if (arabic && c == CODE_CHOICE) {
+            const u8 *choice = &text_buffer[from];
+            u8 one = choice[2], other = choice[3], second = is_feminine(choice[0] | choice[1] << 8);
+            for (int i = 0; i < (second ? other : one); i++) whole_text[to++] = choice[4 + (second ? one : 0) + i];
+            from += 4 + one + other;
+            continue;
+        }
+        if (arabic && c == CODE_COUNT) {
+            const u8 *count = &text_buffer[from];
+            u16 n = rd16(count[0] | count[1] << 8);
+            int form = counted_form(n), first = number_text(n);
+            from += 6;
+            for (int i = 0; i < 4; i++)
+                for (int k = count[2 + i]; k; k--) {
+                    c = text_buffer[from++];
+                    if (i != form) continue;
+                    if (c != CODE_THE_NUMBER) whole_text[to++] = c;
+                    else for (int d = first; d < 8; d++) whole_text[to++] = ram[0x68 + d];
+                }
+            continue;
+        }
         if (c != CODE_CALL && c != CODE_NUMBER) {
             whole_text[to++] = c;
             if (!c) return;
@@ -224,7 +245,7 @@ ENTRY(f_23_A3F8, .keeps = Y, IN_BATTLE) { message(rA); }
 int is_weak(const Fighter *f) { return f->hp < base_value(f, BASE_HP) / 4; }
 
 static void set_mark(Sprite *s, u8 y, u8 count, u16 shape) {
-    *s = (Sprite){.count = count, .flags = 8, .x = 0x58, .y = y, .shape = shape};
+    *s = (Sprite){.count = count, .flags = 8, .x = arabic ? 256 - 24 - 0x58 : 0x58, .y = y, .shape = shape};
 }
 
 static void blink_mark(Sprite *s, u8 count) {

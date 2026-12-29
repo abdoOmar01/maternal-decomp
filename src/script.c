@@ -307,6 +307,7 @@ static int enter_amount(void) {
     menu_ptr = NUMBER_MENU;
     menu_items = 0x6C;                          /* the digits themselves */
     menu_column = menu_row = menu_choice = 0;
+    menu_digits = 4;
     for (;;) {
         cursor_x = 7;
         menu_again();
@@ -317,6 +318,7 @@ static int enter_amount(void) {
         ram[0x6C + menu_choice] = digit;
         mark_choice(digit);
     }
+    menu_digits = 0;
     amount = text_number();
     cursor_x = 2;
     return only_if(!(menu_buttons & BUTTON_B));

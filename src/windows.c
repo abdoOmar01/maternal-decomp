@@ -39,7 +39,7 @@ static void copy_map_palettes(void) {
 /* The row just printed (its first command is at the queue's start) gets palette
  * 3; the attribute bytes it touches are added to the queue. */
 static void queue_palettes(void) {
-    u8 cell = (cursor_y & 0x1E) << 3 | (cursor_x + 1) >> 1;
+    u8 cell = (cursor_y & 0x1E) << 3 | (text_column(cursor_x, text_length) + 1) >> 1;
     u16 place = vram_queue[2] << 8 | vram_queue[3];
     u8 at = vram_index;
 
@@ -66,7 +66,7 @@ static void queue_palettes(void) {
 
 /* sprites below the row just printed */
 static void hide_covered_sprites(void) {
-    u8 left = cursor_x * 8, right = (cursor_x + text_length) * 8 - 4;
+    u8 column = text_column(cursor_x, text_length), left = column * 8, right = (column + text_length) * 8 - 4;
     u8 top = (cursor_y & 0x1E) * 8, bottom = top + 12;
     ram[0x78] = left;                           /* for the wide picture */
     ram[0x79] = right;

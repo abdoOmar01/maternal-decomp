@@ -97,6 +97,22 @@ cmake --build build/cmake           # builds the game with everything you change
 - To start again, rename or delete `assets/`. Without that folder the game is built unchanged.
 - The files contain the game's own text, pictures and music. Like the ROM, please don't share them.
 
+## The Arabic version
+
+```sh
+cmake -B build/arabic -G Ninja -DLANGUAGE=ar
+cmake --build build/arabic          # build/arabic/maternal-ar.exe
+python tools/checks/arabic.py       # anything untranslated, too long, still drawn in English, or without a {name} of the original?
+```
+
+It reads from right to left, with all windows and menus mirrored, and has its own saves (`maternal-ar.srm`).
+
+- The translation is the game's whole story, so it is not part of this project. The build expects it in
+  `translation/ar/`, or in `-DTRANSLATION=FOLDER`. `tools/editable/arabic.py` explains its files.
+- The letters are drawn in `config/arabic_font.txt`, the title and the "SMAAAASH!!" in `config/arabic_title.txt`, and
+  signs, shop boards, the town map and the logos of the credits in `config/arabic_signs.txt`.
+- The original code cannot print Arabic, so this version has no `--original`, `--verify` or `--interp`.
+
 ## How it works
 
 1. `tools/recomp.py` translates the 6502 machine code in the ROM into C (`gen/`, never committed).

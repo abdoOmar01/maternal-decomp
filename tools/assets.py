@@ -2,7 +2,9 @@
 
     assets.py unpack [FOLDER]           ROM -> files (default: assets/). Never overwrites an existing folder.
     assets.py pack OUT.nes [FOLDER]     ROM + files -> a ROM image with the changes
-    assets.py build OUT.c ROM [FOLDER]  the same as C code, for CMakeLists.txt; without the folder: the plain ROM
+    assets.py build OUT.c ROM [FOLDER [TRANSLATION]]
+                                        the same as C code, for CMakeLists.txt; without the folder: the plain ROM.
+                                        TRANSLATION: a folder for tools/editable/arabic.py
     assets.py redraw [FOLDER]           draw the pictures for Tiled again (map/pictures), after changes
     assets.py check                     unpack and pack must give the same ROM again
 
@@ -13,7 +15,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from editable import battles, menus, messages, music, pictures, world  # noqa: E402
+from editable import arabic, battles, menus, messages, music, pictures, world  # noqa: E402
 from editable.common import Image, Mistake  # noqa: E402
 from rom import ROOT, Rom, emit_rom_c  # noqa: E402
 
@@ -36,6 +38,19 @@ def pack(rom, folder):
         m.pack(img, folder)
     rom.replace(img.prg, img.chr)
     rom.moved = bytes(img.moved)
+
+
+def translate(rom, folder):
+    img = Image(rom)
+    try:
+        missing = arabic.pack(img, rom, folder)
+    except Mistake as e:
+        raise SystemExit("\n%s: %s\n" % (folder, e))
+    except FileNotFoundError as e:
+        raise SystemExit("\n%s is missing\n" % e.filename)
+    if missing:
+        print("%s: %d messages are not translated yet, they show their number" % (folder, len(missing)))
+    rom.replace(img.prg, img.chr)
 
 
 def check():
@@ -83,6 +98,8 @@ def main(args):
                 raise SystemExit("\n%s: %s\n" % (folder, e))
             except FileNotFoundError as e:
                 raise SystemExit("\n%s is missing\n" % e.filename)
+        if build and len(args) > 4:
+            translate(rom, args[4])
         if build:
             emit_rom_c(rom, args[1])
         else:

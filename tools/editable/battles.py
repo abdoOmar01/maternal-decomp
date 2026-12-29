@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # ---- where everything is ----
 NAME_BANK = 0
-NAMES_FREE = [(0x9F8, 0xA4E), (0xA50, 0xAD0), (0x16CA, 0x1700), (0x1712, 0x174E), (0x175C, 0x1780)]     # filler (positions in the bank)
+NAMES_FREE = [(0x9F8, 0xA4E), (0xA50, 0xAD0), (0x16CB, 0x1700), (0x1713, 0x174E), (0x175C, 0x1780)]     # filler (positions in the bank)
 ITEMS, FIRST_PLACE, FIRST_JOURNEY, FIRST_CARD, HEROES, FIRST_PSI = 0x9800, 0x80, 0x90, 0x9C, 0xB8, 0xC0
 LAST_ITEM, LAST_CARD = 0x7F, 0xA7
 ARTICLES = 0x9780
@@ -442,14 +442,14 @@ journeys:
     write(folder, "journeys.yaml", "".join(out))
 
 
-def pack_names(img, new):
+def pack_names(img, new, free=NAMES_FREE):
     """new: ("item", n) or ("enemy", n) -> encoded name"""
     def place_of(key):
         kind, n = key
         return (NAME_BANK, ITEMS + n * 8) if kind == "item" else (ENEMY_BANK, ENEMIES + n * 32 + 24)
     bank = bytearray(img.read(NAME_BANK, 0x8000, 0x2000))
     old = {key: img.word(*place_of(key)) - 0x8000 for key in new if is_name(img, img.word(*place_of(key)))}
-    where = place_texts(bank, old, new, NAMES_FREE, "names of enemies, items and PSI")
+    where = place_texts(bank, old, new, free, "names of enemies, items and PSI")
     img.put(NAME_BANK, 0x8000, bank)
     for key, p in where.items():
         img.put(*place_of(key), (0x8000 + p).to_bytes(2, "little"))

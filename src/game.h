@@ -162,6 +162,19 @@ void remember_line(void);
 void scroll_text(u8 lines);
 void put_tile(u8 tile);
 u16 cursor_address(void);       /* in the name tables */
+/* what is printed: a drawing is never turned around; the letters of a keyboard are not joined, up to its first dot */
+enum { TEXT, TEXT_PICTURE, TEXT_KEYS };
+extern u8 text_kind;
+/* The Arabic version shows windows, texts and menus from the other side: column 0 is at the right. */
+static inline u8 text_column(u8 x, u8 n) { return arabic ? 32 - x - n : x; }        /* the left one of n columns from x on */
+static inline u8 text_pixel(u8 x) { return arabic ? 248 - x : x; }                  /* for a sprite of 8 pixels */
+static inline u8 text_flip(void) { return arabic ? 0x40 : 0; }                      /* its attributes */
+/* Arabic only: two forms of a word, for a name that is masculine or feminine */
+#define CODE_COUNT 0x27
+#define CODE_THE_NUMBER 0x28        /* inside of it */
+#define CODE_CHOICE 0x26
+int is_feminine(u16 who);
+int counted_form(u16 n);
 void fetch_message(void);
 static inline void set_text(u16 text) { text_ptr = text; }
 
@@ -181,6 +194,7 @@ void menu_with(u16 menu, u16 items);    /* other items */
 void menu_here(u16 menu, u16 items);    /* and at cursor_x, cursor_y */
 void menu_again(void);          /* go on at the same position */
 void mark_choice(u8 tile);      /* print a tile where the cursor is */
+extern u8 menu_digits;          /* the columns are this many digits of a number, from left to right in Arabic too */
 #define CURSOR 0xFF             /* tile: the choice stays visible */
 
 /* ---- sprites.c ---- */

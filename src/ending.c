@@ -144,6 +144,8 @@ ENTRY(f_20_9779, .waits = 1, .scratch = {SCENE_TEMPS, MAP_TEMPS, OBJECT_TEMPS}) 
 /* ---- the credits: bank 26 ----
  * A list of commands, one byte and its operands. */
 #define CREDITS 0xA2D3
+#define PLAYER_NAME 0x708               /* messages */
+#define PLAYER_WORD 0x466               /* a title; the original has no texts for them */
 #define CREDIT_SPRITE_COLOURS 0xA2C3
 #define position hero_ptr
 #define laps respawn_place
@@ -304,14 +306,34 @@ static void show_message(void) {
     colour_message();
 }
 
+/* The credits have letters of their own, A to Z, and pictures of the titles. In
+ * Arabic everything is a text in the usual letters, see pack_credits in
+ * tools/editable/arabic.py; a title only differs by its colour. */
+static void colour_title(void) {
+    static const u8 upper[] = {0x05, 0x0A}, lower[] = {0x50, 0xA0};
+    int row = cursor_y + 2, player = (text_ptr & 0xFF) == (PLAYER_WORD & 0xFF);
+    wait_vram_queue();
+    vram_queue[0] = VRAM_FILL;
+    vram_queue[1] = 8;
+    vram_queue[2] = 0x23;
+    vram_queue[3] = 0xC0 + row / 4 * 8;
+    vram_queue[4] = (row & 2 ? lower : upper)[player];
+    vram_queue[5] = VRAM_END;
+    send_vram_queue();
+}
+
 static void show_credit_text(void) {
+    int message = operand(1) | operand(2) << 8;
     text_ptr = (text_ptr & 0xFF00) | operand(1);
     message_page = operand(2);
     cursor_x = operand(3);
     cursor_y = operand(4);
+    if (arabic && message < PLAYER_NAME) colour_title();
     text_width = text_indent = 0;
     fetch_message();
+    if (!arabic && message != PLAYER_NAME) text_kind = TEXT_PICTURE;
     print_line_with_marks();
+    text_kind = TEXT;
 }
 
 static void set_banks(const u8 *slots, int n) {

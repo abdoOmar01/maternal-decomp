@@ -28,6 +28,9 @@ class Rom:
         self.prg_banks = prg_size // BANK_SIZE
         # additional banks for scripts that got too long, see tools/editable/events.py; and which areas are there
         self.more, self.moved = b"\xFF" * MORE_BANKS * BANK_SIZE, bytes(64)
+        # the Arabic version (tools/editable/arabic.py): letter_forms, after_lam, letter_lam, letter_lam_alef, tall_letter, tall_rows,
+        # feminine_names
+        self.letters = None
         self.replace(data[16:16 + prg_size], data[16 + prg_size:16 + prg_size + chr_size])
 
     def replace(self, prg, chr_):
@@ -83,6 +86,14 @@ def emit_rom_c(rom, path):
             for i in range(0, len(data), 32):
                 f.write(",".join(str(b) for b in data[i:i + 32]) + ",\n")
             f.write("};\n")
+        forms, after_lam, lam, lam_alef, tall, tall_rows, feminine = rom.letters or (bytes(1024), bytes(256), 0, 0, bytes(256), [bytes(11)], [])
+        table = lambda data: ",".join(map(str, data))
+        f.write("const int arabic = %d;\n" % (rom.letters is not None))
+        f.write("const uint8_t letter_forms[256][4] = {%s};\n" % ",".join("{%s}" % table(forms[i:i + 4]) for i in range(0, 1024, 4)))
+        f.write("const uint8_t after_lam[256] = {%s};\nconst uint8_t letter_lam = %d, letter_lam_alef = %d;\n" % (table(after_lam), lam, lam_alef))
+        f.write("const uint8_t tall_letter[256] = {%s};\n" % table(tall))
+        f.write("const uint8_t tall_rows[][11] = {%s};\n" % ",".join("{%s}" % table(r) for r in tall_rows))
+        f.write("const uint16_t feminine_names[] = {%s};\n" % table([*feminine, 0]))
 
 
 if __name__ == "__main__":

@@ -127,22 +127,59 @@ static void inc_y(void) {
     v = (v & ~0x03E0) | (y << 5);
 }
 
+/* ---- Arabic letters with a tail ----
+ * Some letters go on in the empty tile below them, and look different when they
+ * are joined to the letter at their right. There are not enough tiles for that,
+ * so they are drawn from tall_rows. */
+#define ARABIC_FONT 0x7E                /* CHR banks of the tiles 80-FF */
+#define TAIL 3                          /* rows in the tile below */
+#define JOINED_ROW 5                    /* where letters touch each other */
+
+static int has_arabic_font(uint16_t pt) {
+    const uint8_t *const *bank = &chr_ptr[pt >> 10];
+    return arabic && bank[2] == chr_rom + ARABIC_FONT * 0x400 && bank[3] == bank[2] + 0x400;
+}
+
+static uint16_t cell_above(uint16_t a) { return a & 0x3E0 ? a - 0x20 : (a ^ 0x800) + 29 * 0x20; }
+static uint16_t cell_below(uint16_t a) { return (a & 0x3E0) < 29 * 0x20 ? a + 0x20 : (a ^ 0x800) & ~0x3E0; }
+static uint16_t cell_right(uint16_t a) { return (a & 0x1F) < 31 ? a + 1 : (a ^ 0x400) & ~0x1F; }
+
+/* one row of the tall letter in this cell of the name tables */
+static uint8_t tall_letter_row(uint16_t cell, uint16_t pt, int row) {
+    enum { ALONE, JOINED, ABOVE_FRAME };
+    uint8_t below = *nt(cell_below(cell));
+    int form = ALONE;
+    if (chr(pt + *nt(cell_right(cell)) * 16 + 8 + JOINED_ROW) & 0x80) form = below >= 0xFB && below <= 0xFD ? ABOVE_FRAME : JOINED;
+    return tall_rows[(tall_letter[*nt(cell)] - 1) * 3 + form][row];
+}
+
+static uint8_t cell_palette(uint16_t cell) {
+    uint8_t at = *nt(0x03C0 | (cell & 0x0C00) | ((cell >> 4) & 0x38) | ((cell >> 2) & 0x07));
+    return (at >> (((cell >> 4) & 4) | (cell & 2))) & 3;
+}
+
 /* the background from VRAM address lv on, as palette indexes (0-15), 0 = transparent */
 static void fetch_line(uint16_t lv, int fine, uint8_t bgpix[NES_W + 16]) {
     uint16_t pt = (ctrl & 0x10) ? 0x1000 : 0;
-    int fy = (lv >> 12) & 7;
+    int fy = (lv >> 12) & 7, letters = has_arabic_font(pt);
     for (int i = 0; i < 33; i++) {
         uint8_t tile = *nt(lv & 0x0FFF);
-        uint8_t at = *nt(0x03C0 | (lv & 0x0C00) | ((lv >> 4) & 0x38) | ((lv >> 2) & 0x07));
-        int sh = ((lv >> 4) & 4) | (lv & 2);
-        uint8_t pa = (at >> sh) & 3;
+        uint8_t pa = cell_palette(lv & 0x0FFF);
         uint8_t lo = chr(pt + tile * 16 + fy);
-        uint8_t hi = chr(pt + tile * 16 + fy + 8);
+        uint8_t hi = chr(pt + tile * 16 + fy + 8), tail = 0, tail_pa = 0;
+        if (letters) {
+            uint16_t cell = lv & 0x0FFF, above = cell_above(cell);
+            if (tall_letter[tile]) hi = tall_letter_row(cell, pt, fy);
+            else if (fy < TAIL && tall_letter[*nt(above)]) {
+                tail = tall_letter_row(above, pt, 8 + fy);
+                tail_pa = cell_palette(above);
+            }
+        }
         for (int b = 0; b < 8; b++) {
             int x = i * 8 + b - fine;
             if (x < 0) continue;
             uint8_t p = ((lo >> (7 - b)) & 1) | (((hi >> (7 - b)) & 1) << 1);
-            bgpix[x] = p ? (pa << 2) | p : 0;
+            bgpix[x] = p ? (pa << 2) | p : (tail >> (7 - b)) & 1 ? (tail_pa << 2) | 2 : 0;
         }
         /* coarse x increment */
         if ((lv & 0x1F) == 31) { lv &= ~0x1F; lv ^= 0x0400; }

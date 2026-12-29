@@ -327,13 +327,13 @@ static void set_keys(void) {
     for (int row = 0; row < 2; row++)
         for (int i = 0; i < 22; i++) {
             int n = row * 22 + i;
-            set_found(n, i < 17 && i != 15 ? rd(NAME_KEYS + n) : 0);
+            set_found(n, i < 17 && (i != 15 || arabic) ? rd(NAME_KEYS + n) : 0);
         }
 }
 
 static void show_name(void) {
     print_at(0xBAE5);
-    oam[1] = (OamSprite){0x32, 1, 0, 0x48 + list_page * 8};
+    oam[1] = (OamSprite){0x32, 1, text_flip(), text_pixel(0x48 + list_page * 8)};
     menu_ptr = 0xBAEF;
 }
 
@@ -346,8 +346,10 @@ static void delete_letter(void) {
 void enter_player_name(void) {
     backup_queue();
     open_window(NAME_WINDOW);
+    text_kind = TEXT_KEYS;
     print_at(0xBAB6);
     print_line();
+    text_kind = TEXT;
     set_keys();
     unlock_save_ram();
     wram[0x1431] = 0;

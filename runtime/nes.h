@@ -48,6 +48,14 @@ extern uint64_t next_event;  /* cycles value at which sync() must run */
 extern const uint8_t prg_rom[(PRG_BANKS + MORE_BANKS) * 0x2000];
 extern const uint8_t moved_areas[64];   /* 1 = its objects and scripts are in the additional bank */
 extern const uint8_t chr_rom[CHR_KB * 0x400];
+/* the Arabic version, see tools/editable/arabic.py and src/text.c; all 0 in the English one */
+extern const int arabic;
+extern const uint8_t letter_forms[256][4];     /* tiles of a letter: alone, last, first, middle; 0 = has no such form */
+extern const uint8_t after_lam[256];           /* tile of an alef behind a lam */
+extern const uint8_t letter_lam, letter_lam_alef;       /* its code, and its tile in front of an alef */
+extern const uint8_t tall_letter[256];         /* tiles that reach into the one below: number from 1 */
+extern const uint8_t tall_rows[][11];          /* 3 of each: alone, joined to the letter before it, and that above a frame */
+extern const uint16_t feminine_names[];       /* addresses, 0 = end */
 extern uint8_t prg_bank[2];            /* 8 KB banks mapped at $8000 and $A000 */
 extern const uint8_t *slot8_ptr;       /* prg_rom + prg_bank[0]*0x2000 */
 extern const uint8_t *slotA_ptr;       /* prg_rom + prg_bank[1]*0x2000 */

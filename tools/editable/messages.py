@@ -91,8 +91,13 @@ def pack(img, folder):
     texts = parse(read_text(folder, FILE))
     if 0 not in texts:
         raise Mistake("%s: message 000 is missing, unused numbers show it" % FILE)
+    store(img, {n: encode(t, "%s, message %03X" % (FILE, n)) for n, t in texts.items()})
+
+
+def store(img, new):
+    """new: number -> encoded text"""
     old = {n: p for n, p in enumerate(positions(img)) if p != NOBODY or n == 0}
-    new = {n: encode(t, "%s, message %03X" % (FILE, n)) for n, t in texts.items()}
+    new = dict(new)
     half = bytearray(img.chr[TEXTS:TEXTS + SIZE])
     # message 0 stays where it is: its position marks unused numbers
     if new[0] != stored(img, 0):
