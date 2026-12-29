@@ -821,6 +821,23 @@ static void extend_landscape(const ppu_frame_t *f, int margin) {
         memcpy(wide_fb + y * wide_width, wide_fb + (NES_H - 3) * wide_width, size);
 }
 
+/* The town map is drawn on squared paper, which repeats every 16 pixels: more of
+ * it at both sides, from a place without a drawing. The last lines are the top of
+ * the picture again, where one line of the paper is missing. */
+#define TOWN_MAP_CHR 88
+#define SQUARE 16
+#define TOP_AGAIN 8
+static void extend_town_map(const ppu_frame_t *f, int margin) {
+    uint32_t colors[32];
+    ppu_colors(colors);
+    for (int y = 0; y < NES_H; y++) {
+        uint32_t *line = wide_fb + y * wide_width;
+        const uint8_t *paper = f->bg + (y < NES_H - TOP_AGAIN ? y % SQUARE : y) * NES_W + SQUARE;
+        for (int x = -margin; x < 0; x++) line[margin + x] = colors[paper[x & (SQUARE - 1)]];
+        for (int x = NES_W; x < NES_W + margin; x++) line[margin + x] = colors[paper[x & (SQUARE - 1)]];
+    }
+}
+
 /* The game blanks the 8 leftmost pixels, but its fixed pictures go on below:
  * without this a line that starts at the edge would begin with a gap. */
 static void uncover_edge(const ppu_frame_t *f, int margin) {
@@ -894,7 +911,8 @@ void wide_compose(int check) {
         else {
             uncover_edge(f, margin);
             show_late_lines(f, margin);
-            extend_edges(f, margin);
+            if (chr_ptr[0] == chr_rom + TOWN_MAP_CHR * 0x400) extend_town_map(f, margin);
+            else extend_edges(f, margin);
             if (ram[SOUND_BANK] == 27 && ram[WALKERS] && f->mask & 0x10) {      /* beyond the old edges too */
                 uint32_t colors[32];
                 ppu_colors(colors);
